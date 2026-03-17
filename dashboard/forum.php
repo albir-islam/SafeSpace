@@ -70,10 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_post'])) {
 
                 // Gamification disabled for professionals
                 if (!$is_professional_user) {
-                    $points_stmt = $conn->prepare("UPDATE user_points SET total_points = total_points + 20 WHERE user_id = ?");
-                    $points_stmt->bind_param("i", $user_id);
-                    $points_stmt->execute();
-                    $points_stmt->close();
+                    ss_points_add((int)$user_id, 20);
                 } elseif ($status === 'flagged') {
                     add_notification((int)$user_id, 'info', 'Post held for review', 'Your professional post was held from public view due to restricted language. Please revise and try again.');
                 }
@@ -100,9 +97,10 @@ $reaction_assets = [
 ];
 
 // Get posts (blog-card style preview + reactions)
+// Start of updated code:
 $sql = "
     SELECT fp.post_id, fp.user_id, fp.title, fp.category, fp.content, fp.view_count, fp.reply_count, fp.created_at,
-           u.username, u.is_anonymous, u.user_type,
+        u.username, u.full_name AS user_full_name, u.is_anonymous, u.user_type,
            p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status,
            (SELECT COUNT(*) FROM forum_post_reactions fpr WHERE fpr.post_id = fp.post_id) AS total_reactions,
            (SELECT reaction_type FROM forum_post_reactions fpr2 WHERE fpr2.post_id = fp.post_id AND fpr2.user_id = ? LIMIT 1) AS my_reaction
@@ -111,6 +109,7 @@ $sql = "
     LEFT JOIN professionals p ON p.user_id = u.user_id
     WHERE fp.status = 'published'
 ";
+// End of updated code.
 
 $params = [$user_id];
 $types = 'i';
@@ -131,6 +130,36 @@ if (!$stmt) {
     $stmt->execute();
     $posts = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
+}
+
+// Reaction breakdown per post (counts by type), used for hover tooltip on the list page.
+$reaction_breakdowns_by_post = [];
+if (!empty($posts)) {
+    $post_ids = array_map(static fn($p) => (int)($p['post_id'] ?? 0), $posts);
+    $post_ids = array_values(array_unique(array_filter($post_ids, static fn($v) => $v > 0)));
+    if (!empty($post_ids)) {
+        $placeholders = implode(',', array_fill(0, count($post_ids), '?'));
+        $types2 = str_repeat('i', count($post_ids));
+        $sql2 = "SELECT post_id, reaction_type, COUNT(*) AS cnt FROM forum_post_reactions WHERE post_id IN ($placeholders) GROUP BY post_id, reaction_type";
+        $stmt2 = $conn->prepare($sql2);
+        if ($stmt2) {
+            $stmt2->bind_param($types2, ...$post_ids);
+            $stmt2->execute();
+            $res2 = $stmt2->get_result();
+            while ($row = $res2->fetch_assoc()) {
+                $pid = (int)($row['post_id'] ?? 0);
+                $rt = (string)($row['reaction_type'] ?? '');
+                $cnt = (int)($row['cnt'] ?? 0);
+                if ($pid > 0 && $cnt > 0 && isset($reaction_assets[$rt])) {
+                    if (!isset($reaction_breakdowns_by_post[$pid])) {
+                        $reaction_breakdowns_by_post[$pid] = [];
+                    }
+                    $reaction_breakdowns_by_post[$pid][$rt] = $cnt;
+                }
+            }
+            $stmt2->close();
+        }
+    }
 }
 
 ?>
@@ -294,6 +323,8 @@ if (!$stmt) {
             border: 1px solid var(--border-soft, #D8E2DD);
             border-radius: 18px;
             padding: 16px;
+            position: relative;
+            overflow: visible;
             box-shadow: var(--shadow-sm);
             transition: transform var(--transition-fast), box-shadow var(--transition-fast);
         }
@@ -312,6 +343,53 @@ if (!$stmt) {
             padding: 0;
             cursor: pointer;
         }
+
+        /* Top-right kebab menu for report */
+        .ss-forum-kebab {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 5;
+        }
+        .ss-forum-kebab-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            border: 1px solid var(--border-soft);
+            background: var(--bg-soft);
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            font-weight: 900;
+            color: var(--text-primary);
+        }
+        .ss-forum-kebab-btn:hover { background: rgba(57, 255, 20, 0.08); }
+        .ss-forum-kebab-menu {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 160px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            box-shadow: var(--shadow-md);
+            overflow: hidden;
+        }
+        .ss-forum-kebab-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border: 0;
+            background: none;
+            cursor: pointer;
+            font-weight: 800;
+            color: var(--text-primary);
+            text-align: left;
+        }
+        .ss-forum-kebab-item:hover { background: rgba(57, 255, 20, 0.08); }
 
         .post-header-row {
             display: flex;
@@ -398,6 +476,70 @@ if (!$stmt) {
             flex-wrap: wrap;
         }
 
+        .reaction-count-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .reaction-mini-strip {
+            display: inline-flex;
+            align-items: center;
+            margin-right: 2px;
+        }
+        .reaction-mini-strip img {
+            width: 18px;
+            height: 18px;
+            object-fit: contain;
+            border-radius: 999px;
+            border: 1px solid var(--border-soft);
+            background: var(--bg-card);
+            margin-left: -6px;
+        }
+        .reaction-mini-strip img:first-child { margin-left: 0; }
+
+        .reaction-count-popup {
+            position: absolute;
+            bottom: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%) translateY(2px) scale(0.98);
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 10px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-soft);
+            border-radius: 999px;
+            box-shadow: var(--shadow-md);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity var(--transition-fast), transform var(--transition-fast);
+            z-index: 60;
+            white-space: nowrap;
+        }
+
+        .reaction-count-wrap:hover .reaction-count-popup,
+        .reaction-count-wrap:focus-within .reaction-count-popup {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateX(-50%) translateY(0) scale(1);
+        }
+
+        .reaction-count-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 900;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+        }
+        .reaction-count-item img {
+            width: 18px;
+            height: 18px;
+            object-fit: contain;
+        }
+
         .post-actions {
             display: flex;
             justify-content: space-between;
@@ -419,6 +561,7 @@ if (!$stmt) {
             padding: 8px 12px;
             cursor: pointer;
             font-weight: 800;
+            color: var(--text-primary);
         }
 
         .feed-reaction { position: relative; }
@@ -432,17 +575,23 @@ if (!$stmt) {
             display: flex;
             gap: 0.25rem;
             padding: 0.5rem 0.6rem;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: 999px;
-            box-shadow: 0 12px 30px rgba(12, 27, 51, 0.15);
-            border: 1px solid var(--border-soft, #D8E2DD);
+            box-shadow: var(--shadow-md);
+            border: 1px solid var(--border-soft);
             opacity: 0;
             pointer-events: none;
             transition: opacity var(--transition-fast), transform var(--transition-fast);
-            z-index: 50;
+            z-index: 200;
         }
         .feed-reaction:hover .reaction-popup,
         .feed-reaction:focus-within .reaction-popup {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(-2px) scale(1);
+        }
+
+        .feed-reaction.is-open .reaction-popup {
             opacity: 1;
             pointer-events: auto;
             transform: translateY(-2px) scale(1);
@@ -490,9 +639,9 @@ if (!$stmt) {
         }
 
         .post-modal-content {
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: var(--radius-lg);
-            box-shadow: 0 20px 60px rgba(12, 27, 51, 0.3);
+            box-shadow: var(--shadow-lg);
             max-width: 900px;
             width: 92%;
             max-height: 92vh;
@@ -633,9 +782,15 @@ if (!$stmt) {
                 <?php foreach ($posts as $post): ?>
                     <?php
                         $is_post_professional = (($post['user_type'] ?? '') === 'professional');
-                        $post_author = $is_post_professional
-                            ? (!empty($post['professional_full_name']) ? $post['professional_full_name'] : ($post['username'] ?? 'User'))
-                            : (!empty($post['is_anonymous']) ? get_anonymous_display_name((int)$post['user_id']) : ($post['username'] ?? 'User'));
+                        // Start of updated code:
+                        $post_author_is_anon = !empty($post['is_anonymous']);
+                        $post_author = ss_signup_display_name(
+                            $post['user_full_name'] ?? null,
+                            (int)($post['user_id'] ?? 0),
+                            $post_author_is_anon,
+                            $is_post_professional ? ($post['professional_full_name'] ?? null) : null
+                        );
+                        // End of updated code.
                         $post_author_label = $is_post_professional
                             ? professional_authority_label(($post['professional_specialization'] ?? ''), ($post['professional_verification_status'] ?? ''))
                             : '';
@@ -650,8 +805,19 @@ if (!$stmt) {
                         $activeReaction = $myReaction && isset($reaction_assets[$myReaction]) ? $myReaction : 'like';
                         $activeReactionLabel = $myReaction ? ucfirst($myReaction) : 'React';
                         $reactionTotal = (int)($post['total_reactions'] ?? 0);
+
+                        $reactionBreakdown = $reaction_breakdowns_by_post[(int)($post['post_id'] ?? 0)] ?? [];
                     ?>
                     <div class="post-card">
+                        <div class="ss-forum-kebab">
+                            <button type="button" class="ss-forum-kebab-btn" aria-label="Post menu" aria-haspopup="true" aria-expanded="false" data-kebab-post-id="<?php echo (int)$post['post_id']; ?>">⋯</button>
+                            <div class="ss-forum-kebab-menu" role="menu">
+                                <button type="button" class="ss-forum-kebab-item ss-forum-report" data-report-post-id="<?php echo (int)$post['post_id']; ?>">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V10"/><path d="M4 10h11l-1 4 1 4H4"/><path d="M15 10V6a2 2 0 0 0-2-2H4"/></svg>
+                                    Report
+                                </button>
+                            </div>
+                        </div>
                         <button type="button" class="post-open" data-open-post-id="<?php echo (int)$post['post_id']; ?>" aria-label="Open forum post">
                             <div class="post-header-row">
                                 <div class="post-avatar" aria-hidden="true"><?php echo htmlspecialchars($avatarLetter); ?></div>
@@ -678,12 +844,36 @@ if (!$stmt) {
 
                         <div class="post-stats">
                             <span><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <?php echo (int)$post['view_count']; ?> views</span>
-                            <span><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg> <strong data-reaction-total><?php echo $reactionTotal; ?></strong> reactions</span>
+                            <span class="reaction-count-wrap" tabindex="0">
+                                <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                                <?php if (!empty($reactionBreakdown)): ?>
+                                    <span class="reaction-mini-strip" aria-hidden="true">
+                                        <?php foreach ($reaction_types as $rt): ?>
+                                            <?php if (!empty($reactionBreakdown[$rt])): ?>
+                                                <img src="<?php echo htmlspecialchars($reaction_assets[$rt]); ?>" alt="">
+                                            <?php endif; ?>
+                                        <?php endforeach; ?>
+                                    </span>
+                                <?php endif; ?>
+                                <strong data-reaction-total><?php echo $reactionTotal; ?></strong> reactions
+                                <?php if (!empty($reactionBreakdown)): ?>
+                                    <span class="reaction-count-popup" role="tooltip" aria-label="Reaction breakdown">
+                                        <?php foreach ($reaction_types as $rt): ?>
+                                            <?php if (!empty($reactionBreakdown[$rt])): ?>
+                                                <span class="reaction-count-item">
+                                                    <img src="<?php echo htmlspecialchars($reaction_assets[$rt]); ?>" alt="<?php echo ucfirst($rt); ?>">
+                                                    <span><?php echo (int)$reactionBreakdown[$rt]; ?></span>
+                                                </span>
+                                            <?php endif; ?>
+                                        <?php endforeach; ?>
+                                    </span>
+                                <?php endif; ?>
+                            </span>
                             <span><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> <?php echo (int)$post['reply_count']; ?> replies</span>
                         </div>
 
                         <div class="post-actions" aria-label="Post actions">
-                            <div class="feed-reaction" data-post-id="<?php echo (int)$post['post_id']; ?>">
+                            <div class="feed-reaction" data-post-id="<?php echo (int)$post['post_id']; ?>" data-my-reaction="<?php echo htmlspecialchars($myReaction ?? '', ENT_QUOTES); ?>">
                                 <button type="button" class="reaction-trigger" aria-haspopup="true" aria-expanded="false">
                                     <img class="active-reaction-icon" src="<?php echo htmlspecialchars($reaction_assets[$activeReaction]); ?>" alt="Reaction">
                                     <span class="active-reaction-label"><?php echo htmlspecialchars($activeReactionLabel); ?></span>
@@ -702,7 +892,19 @@ if (!$stmt) {
                                 Comment
                             </button>
 
-                            <button type="button" class="post-action post-action-share" data-share-post-id="<?php echo (int)$post['post_id']; ?>">↗ Share</button>
+                            <div class="ss-share-wrap" style="position:relative;display:inline-block;">
+                                <button type="button" class="post-action post-action-share-toggle" data-share-post-id="<?php echo (int)$post['post_id']; ?>">↗ Share</button>
+                                <div class="ss-share-dropdown" style="display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--bg-card);border:1px solid var(--border-soft);border-radius:10px;box-shadow:var(--shadow-md);min-width:150px;z-index:50;padding:6px 0;">
+                                    <button type="button" class="ss-share-opt ss-share-copy-forum" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);" data-share-post-id="<?php echo (int)$post['post_id']; ?>">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        Copy link
+                                    </button>
+                                    <button type="button" class="ss-share-opt ss-share-feed-forum" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);" data-share-post-id="<?php echo (int)$post['post_id']; ?>">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 10h8"/><path d="M8 14h6"/></svg>
+                                        Share into feed
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 <?php endforeach; ?>
@@ -722,6 +924,8 @@ if (!$stmt) {
             <?php endif; ?>
         </div>
     </div>
+
+    <?php include 'includes/report_modal.php'; ?>
 
     <!-- New Post Modal -->
     <div class="modal-overlay" id="newPostModal">
@@ -843,20 +1047,81 @@ if (!$stmt) {
             });
         });
 
-        // Share copies link to the post details page
-        document.querySelectorAll('[data-share-post-id]').forEach((btn) => {
-            btn.addEventListener('click', async () => {
+        // Share dropdown toggle
+        document.querySelectorAll('.post-action-share-toggle').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const wrap = btn.closest('.ss-share-wrap');
+                const dd = wrap?.querySelector('.ss-share-dropdown');
+                if (!dd) return;
+                document.querySelectorAll('.ss-share-dropdown').forEach(d => { if (d !== dd) d.style.display = 'none'; });
+                dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+            });
+        });
+
+        document.addEventListener('click', () => {
+            document.querySelectorAll('.ss-share-dropdown').forEach(d => d.style.display = 'none');
+        });
+
+        // Share: Copy link for forum posts
+        document.querySelectorAll('.ss-share-copy-forum').forEach((btn) => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
                 const postId = parseInt(btn.getAttribute('data-share-post-id') || '0', 10);
                 if (postId <= 0) return;
                 const link = `${window.location.origin}${window.location.pathname.replace(/forum\.php$/i, 'forum_view.php')}?post_id=${postId}`;
                 try {
                     await navigator.clipboard.writeText(link);
-                    const oldText = btn.textContent;
-                    btn.textContent = 'Link copied!';
-                    setTimeout(() => { btn.textContent = oldText; }, 1400);
+                    btn.textContent = '✓ Copied!';
+                    setTimeout(() => { btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy link'; }, 1400);
                 } catch {
                     window.prompt('Copy this link', link);
                 }
+                btn.closest('.ss-share-dropdown').style.display = 'none';
+            });
+        });
+
+        // Share: into feed (blogs)
+        document.querySelectorAll('.ss-share-feed-forum').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const postId = parseInt(btn.getAttribute('data-share-post-id') || '0', 10);
+                if (postId <= 0) return;
+                window.location.href = `blogs.php?share_forum_post_id=${postId}`;
+            });
+        });
+
+        // Kebab menu toggle
+        document.querySelectorAll('.ss-forum-kebab-btn').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const wrap = btn.closest('.ss-forum-kebab');
+                const menu = wrap?.querySelector('.ss-forum-kebab-menu');
+                if (!menu) return;
+                document.querySelectorAll('.ss-forum-kebab-menu').forEach(m => { if (m !== menu) m.style.display = 'none'; });
+                menu.style.display = (menu.style.display === 'none' || !menu.style.display) ? 'block' : 'none';
+                btn.setAttribute('aria-expanded', menu.style.display === 'block' ? 'true' : 'false');
+            });
+        });
+
+        document.addEventListener('click', () => {
+            document.querySelectorAll('.ss-forum-kebab-menu').forEach(m => m.style.display = 'none');
+            document.querySelectorAll('.feed-reaction.is-open').forEach(w => {
+                w.classList.remove('is-open');
+                w.querySelector('.reaction-trigger')?.setAttribute('aria-expanded', 'false');
+            });
+        });
+
+        // Report action
+        document.querySelectorAll('.ss-forum-report').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const postId = parseInt(btn.getAttribute('data-report-post-id') || '0', 10);
+                if (postId <= 0) return;
+                if (typeof openReportModal === 'function') {
+                    openReportModal('forum_post', postId);
+                }
+                btn.closest('.ss-forum-kebab-menu').style.display = 'none';
             });
         });
 
@@ -879,30 +1144,74 @@ if (!$stmt) {
 
             const selected = data.reaction || reactionType;
             wrapper.querySelector('.active-reaction-icon').src = reactionAssets[selected] || reactionAssets.like;
-            wrapper.querySelector('.active-reaction-label').textContent = reactionLabels[selected] || 'React';
+            wrapper.querySelector('.active-reaction-label').textContent = reactionLabels[selected] || 'Like';
+            wrapper.dataset.myReaction = selected;
             const totalEl = wrapper.closest('.post-card')?.querySelector('[data-reaction-total]');
             if (totalEl) totalEl.textContent = String(data.total_reactions ?? 0);
         }
+
+        // Sync reactions made inside the forum modal (iframe: forum_view.php)
+        window.addEventListener('message', (event) => {
+            if (event?.origin && event.origin !== window.location.origin) return;
+            const data = event?.data;
+            if (!data || data.type !== 'ssForumReactionUpdated') return;
+            const postId = parseInt(String(data.postId || '0'), 10);
+            if (postId <= 0) return;
+
+            const wrapper = document.querySelector(`.feed-reaction[data-post-id="${postId}"]`);
+            if (!wrapper) return;
+
+            const selected = String(data.reaction || '').toLowerCase();
+            if (!selected) return;
+
+            wrapper.querySelector('.active-reaction-icon').src = reactionAssets[selected] || reactionAssets.like;
+            wrapper.querySelector('.active-reaction-label').textContent = reactionLabels[selected] || 'Like';
+            wrapper.dataset.myReaction = selected;
+
+            const totalEl = wrapper.closest('.post-card')?.querySelector('[data-reaction-total]');
+            if (totalEl && data.total_reactions != null) {
+                totalEl.textContent = String(data.total_reactions);
+            }
+        });
 
         document.querySelectorAll('.feed-reaction').forEach((wrapper) => {
             const trigger = wrapper.querySelector('.reaction-trigger');
             const popup = wrapper.querySelector('.reaction-popup');
 
-            trigger?.addEventListener('click', async (e) => {
+            function setPopupOpen(open) {
+                wrapper.classList.toggle('is-open', open);
+                if (trigger) trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+
+            trigger?.addEventListener('click', (e) => {
                 e.preventDefault();
-                try {
-                    await sendForumReaction(wrapper, 'like');
-                } catch (err) {
-                    console.error(err);
+                e.stopPropagation();
+                const isOpen = wrapper.classList.contains('is-open');
+                document.querySelectorAll('.feed-reaction.is-open').forEach(w => {
+                    if (w === wrapper) return;
+                    w.classList.remove('is-open');
+                    w.querySelector('.reaction-trigger')?.setAttribute('aria-expanded', 'false');
+                });
+
+                // If the user hasn't reacted yet, a quick tap sets Like.
+                // If they have reacted already, tapping opens the picker (so we don't overwrite their choice).
+                const currentReaction = (wrapper.dataset.myReaction || '').trim().toLowerCase();
+                if (!isOpen && currentReaction === '') {
+                    sendForumReaction(wrapper, 'like').catch((err) => console.error(err));
+                    return;
                 }
+
+                setPopupOpen(!isOpen);
             });
 
             popup?.querySelectorAll('.reaction-option').forEach((btn) => {
                 btn.addEventListener('click', async (e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     const reactionType = btn.dataset.reaction;
                     try {
                         await sendForumReaction(wrapper, reactionType);
+                        setPopupOpen(false);
                     } catch (err) {
                         console.error(err);
                     }

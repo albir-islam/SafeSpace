@@ -74,7 +74,7 @@ $recent_results = $result->fetch_all(MYSQLI_ASSOC);
             border-radius: 18px;
             overflow: hidden;
             padding: 0;
-            background-color: rgba(12, 27, 51, 0.12);
+            background-color: var(--bg-soft);
             background-size: cover;
             background-position: center;
             box-shadow: var(--shadow-md);
@@ -90,12 +90,12 @@ $recent_results = $result->fetch_all(MYSQLI_ASSOC);
             content: '';
             position: absolute;
             inset: 0;
-            background: rgba(12, 27, 51, 0.12);
+            background: var(--accent-soft);
             pointer-events: none;
         }
 
         .test-card:focus-visible {
-            outline: 3px solid rgba(20, 184, 166, 0.6);
+            outline: 3px solid rgba(57, 255, 20, 0.60);
             outline-offset: 3px;
         }
 
@@ -146,12 +146,12 @@ $recent_results = $result->fetch_all(MYSQLI_ASSOC);
             gap: 4px;
         }
         .start-btn {
-            background: linear-gradient(135deg, var(--primary-color), var(--primary-light));
-            color: white;
-            border: none;
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.95), rgba(57, 255, 20, 0.55));
+            color: var(--bg-page);
+            border: 1px solid rgba(57, 255, 20, 0.45);
             border-radius: 10px;
             padding: 12px 20px;
-            font-weight: 600;
+            font-weight: 900;
             cursor: pointer;
             transition: transform 0.2s ease, box-shadow 0.2s ease;
             text-decoration: none;
@@ -159,10 +159,11 @@ $recent_results = $result->fetch_all(MYSQLI_ASSOC);
             text-align: center;
             width: 100%;
             font-size: 14px;
+            box-shadow: var(--shadow-md), var(--shadow-glow);
         }
         .start-btn:hover {
             transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(20, 184, 166, 0.3);
+            box-shadow: var(--shadow-lg), var(--shadow-glow);
         }
         
         .disclaimer-box {
@@ -180,7 +181,7 @@ $recent_results = $result->fetch_all(MYSQLI_ASSOC);
         }
         
         .recent-results {
-            background: rgba(20, 184, 166, 0.05);
+            background: var(--bg-soft);
             border-radius: 12px;
             padding: 24px;
             margin-top: 32px;
@@ -196,7 +197,7 @@ $recent_results = $result->fetch_all(MYSQLI_ASSOC);
             justify-content: space-between;
             align-items: center;
             padding: 12px;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: 8px;
             margin-bottom: 8px;
             font-size: 14px;
@@ -209,8 +210,9 @@ $recent_results = $result->fetch_all(MYSQLI_ASSOC);
             color: var(--text-primary);
         }
         .result-category {
-            background: rgba(20, 184, 166, 0.15);
-            color: var(--primary-color);
+            background: var(--accent-soft);
+            border: 1px solid rgba(57, 255, 20, 0.22);
+            color: var(--accent-primary);
             padding: 4px 12px;
             border-radius: 20px;
             font-size: 12px;

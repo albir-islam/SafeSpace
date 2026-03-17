@@ -26,6 +26,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $confirm_password = $_POST['confirm_password'] ?? '';
     $user_type = sanitize_input($_POST['user_type'] ?? '');
     $terms_accepted = isset($_POST['terms_accepted']);
+
+    // Professional-only fields
+    $pro_specialization = sanitize_input($_POST['pro_specialization'] ?? '');
+    $pro_license_number = sanitize_input($_POST['pro_license_number'] ?? '');
+    $pro_license_state = sanitize_input($_POST['pro_license_state'] ?? '');
+    $pro_license_country = sanitize_input($_POST['pro_license_country'] ?? '');
+    $pro_degree = sanitize_input($_POST['pro_degree'] ?? '');
+    $pro_degree_type = sanitize_input($_POST['pro_degree_type'] ?? '');
+    $pro_education_institution = sanitize_input($_POST['pro_education_institution'] ?? '');
+    $pro_graduation_year = sanitize_input($_POST['pro_graduation_year'] ?? '');
+    $pro_years_experience = sanitize_input($_POST['pro_years_experience'] ?? '');
+    $pro_consultation_fee = sanitize_input($_POST['pro_consultation_fee'] ?? '');
+    $pro_languages = sanitize_input($_POST['pro_languages'] ?? '');
+    $pro_therapy_approaches = sanitize_input($_POST['pro_therapy_approaches'] ?? '');
+    $pro_bio = sanitize_input($_POST['pro_bio'] ?? '');
+    $pro_works_with_kids = isset($_POST['pro_works_with_kids']) ? 1 : 0;
     
     // Store form data for repopulation
     $form_data = [
@@ -33,7 +49,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'phone' => $phone,
         'email' => $email,
         'gender' => $gender,
-        'user_type' => $user_type
+        'user_type' => $user_type,
+        'pro_specialization' => $pro_specialization,
+        'pro_license_number' => $pro_license_number,
+        'pro_license_state' => $pro_license_state,
+        'pro_license_country' => $pro_license_country,
+        'pro_degree' => $pro_degree,
+        'pro_degree_type' => $pro_degree_type,
+        'pro_education_institution' => $pro_education_institution,
+        'pro_graduation_year' => $pro_graduation_year,
+        'pro_years_experience' => $pro_years_experience,
+        'pro_consultation_fee' => $pro_consultation_fee,
+        'pro_languages' => $pro_languages,
+        'pro_therapy_approaches' => $pro_therapy_approaches,
+        'pro_bio' => $pro_bio,
+        'pro_works_with_kids' => $pro_works_with_kids
     ];
     
     // Validation
@@ -70,6 +100,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($user_type, ['patient', 'professional'])) {
         $errors[] = "Please select a valid role.";
     }
+
+    if ($user_type === 'professional') {
+        if ($pro_specialization === '') {
+            $errors[] = 'Specialization is required for professional accounts.';
+        }
+        if ($pro_license_number === '') {
+            $errors[] = 'License number is required for professional accounts.';
+        }
+        if ($pro_degree === '') {
+            $errors[] = 'Degree is required for professional accounts.';
+        }
+        if ($pro_years_experience === '' || !is_numeric($pro_years_experience) || (int)$pro_years_experience < 0 || (int)$pro_years_experience > 80) {
+            $errors[] = 'Please enter a valid years of experience (0-80).';
+        }
+        if ($pro_consultation_fee === '' || !is_numeric($pro_consultation_fee) || (float)$pro_consultation_fee < 0) {
+            $errors[] = 'Please enter a valid consultation fee.';
+        }
+        if ($pro_graduation_year !== '' && (!ctype_digit($pro_graduation_year) || (int)$pro_graduation_year < 1950 || (int)$pro_graduation_year > ((int)date('Y') + 1))) {
+            $errors[] = 'Please enter a valid graduation year.';
+        }
+    }
     
     if (!$terms_accepted) {
         $errors[] = "You must accept the terms and conditions.";
@@ -102,6 +153,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Generate verification token
         $verification_token = generate_token(32);
         
+        // Generate unique User ID
+        $unique_user_id = generate_unique_user_id($full_name);
+        
         // Generate username from email (everything before @)
         $username = explode('@', $email)[0];
         // Make username unique by appending random numbers if needed
@@ -116,8 +170,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $check_stmt->close();
         
         // Insert user
-        $stmt = $conn->prepare("INSERT INTO users (username, email, password_hash, full_name, phone, gender, user_type, verification_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssssssss", $username, $email, $password_hash, $full_name, $phone, $gender, $user_type, $verification_token);
+        $stmt = $conn->prepare("INSERT INTO users (username, email, password_hash, full_name, phone, gender, user_type, unique_user_id, verification_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssssssss", $username, $email, $password_hash, $full_name, $phone, $gender, $user_type, $unique_user_id, $verification_token);
         
         if ($stmt->execute()) {
             $user_id = $db->getLastInsertId();
@@ -133,17 +187,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 // Ensure professional profile exists and is verified.
-                // Note: schema requires some NOT NULL fields; store safe placeholders until profile completion exists.
-                $specialization = 'General';
-                $license_number = 'PENDING';
-                $degree = 'PENDING';
-                $license_country = 'BD';
+                if (function_exists('ensure_professionals_table')) {
+                    ensure_professionals_table();
+                }
+
+                $specialization = $pro_specialization;
+                $license_number = $pro_license_number;
+                $license_state = $pro_license_state;
+                $license_country = ($pro_license_country !== '') ? $pro_license_country : 'BD';
+                $degree = $pro_degree;
+                $degree_type = $pro_degree_type;
+                $education_institution = $pro_education_institution;
+                $graduation_year = $pro_graduation_year;
+                $years = (int)$pro_years_experience;
+                $fee = (float)$pro_consultation_fee;
+                $languages = $pro_languages;
+                $approaches = $pro_therapy_approaches;
+                // Availability is configured after signup from the Availability page.
+                $availability = '';
+                $bio = $pro_bio;
+                $works_with_kids = (int)$pro_works_with_kids;
+
                 $is_accepting = 1;
                 $status = 'verified';
 
-                $stmt_prof = $conn->prepare("INSERT INTO professionals (user_id, full_name, specialization, license_number, degree, license_country, is_accepting_patients, verification_status, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+                $stmt_prof = $conn->prepare(
+                    "INSERT INTO professionals (
+                        user_id, full_name, specialization, bio, consultation_fee, works_with_kids,
+                        license_number, license_state, license_country,
+                        degree, degree_type, education_institution, graduation_year,
+                        years_of_experience, languages, therapy_approaches, availability_schedule,
+                        is_accepting_patients, verification_status, verified_at
+                    ) VALUES (
+                        ?, ?, ?, NULLIF(?, ''), ?, ?,
+                        ?, NULLIF(?, ''), NULLIF(?, ''),
+                        ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''),
+                        ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''),
+                        ?, ?, NOW()
+                    )"
+                );
                 if ($stmt_prof) {
-                    $stmt_prof->bind_param("isssssis", $user_id, $full_name, $specialization, $license_number, $degree, $license_country, $is_accepting, $status);
+                    $stmt_prof->bind_param(
+                        'isssdisssssssisssis',
+                        $user_id,
+                        $full_name,
+                        $specialization,
+                        $bio,
+                        $fee,
+                        $works_with_kids,
+                        $license_number,
+                        $license_state,
+                        $license_country,
+                        $degree,
+                        $degree_type,
+                        $education_institution,
+                        $graduation_year,
+                        $years,
+                        $languages,
+                        $approaches,
+                        $availability,
+                        $is_accepting,
+                        $status
+                    );
                     $stmt_prof->execute();
                     $stmt_prof->close();
                 }
@@ -178,13 +283,23 @@ $page_title = "Create an Account";
     <title><?php echo $page_title; ?> | Safe Space</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
     <style>
+        :root {
+            /* Map auth page tokens to the premium dark palette */
+            --primary: var(--accent-primary);
+            --primary-dark: rgba(57, 255, 20, 0.72);
+            --text: var(--text-primary);
+            --muted: var(--text-muted);
+            --bg: var(--bg-primary);
+            --accent-primary: var(--accent-primary);
+        }
+        * { box-sizing: border-box; }
         body {
             margin: 0;
             font-family: 'Manrope', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: radial-gradient(circle at 20% 30%, rgba(45, 206, 180, 0.22), transparent 35%),
-                        radial-gradient(circle at 80% 40%, rgba(126, 111, 255, 0.18), transparent 38%),
-                        radial-gradient(circle at 60% 80%, rgba(255, 178, 125, 0.18), transparent 40%),
-                        var(--bg);
+            background:
+                        radial-gradient(700px 360px at 18% 10%, rgba(57, 255, 20, 0.06), rgba(57, 255, 20, 0.0) 60%),
+                        radial-gradient(720px 420px at 82% 18%, rgba(240, 247, 244, 0.04), rgba(240, 247, 244, 0.0) 64%),
+                        linear-gradient(180deg, #0A1912 0%, #07110D 55%, #06100C 100%);
             color: var(--text);
             min-height: 100vh;
         }
@@ -202,9 +317,10 @@ $page_title = "Create an Account";
             right: 0;
             width: 100%;
             height: 92px;
-            background: rgba(248, 251, 255, 0.9);
-            backdrop-filter: blur(12px);
+            background: var(--shell-bg);
+            backdrop-filter: none;
             z-index: 50;
+            border-bottom: 1px solid var(--shell-border);
         }
         .header-inner {
             height: 100%;
@@ -222,12 +338,12 @@ $page_title = "Create an Account";
             gap: 12px;
             font-weight: 700;
             font-size: 20px;
-            color: var(--text, #0c1b33);
+            color: var(--shell-text);
             text-decoration: none;
         }
         nav { display: flex; align-items: center; gap: 30px; }
-        nav a { color: var(--muted, #5a6b8a); text-decoration: none; font-weight: 600; font-size: 15px; transition: color 0.2s; }
-        nav a:hover { color: var(--text, #0c1b33); }
+        nav a { color: var(--shell-text-muted); text-decoration: none; font-weight: 600; font-size: 15px; transition: color 0.2s; }
+        nav a:hover { color: var(--shell-text); }
         .nav-actions { display: flex; align-items: center; gap: 12px; }
         .header-btn {
             border: 0;
@@ -243,11 +359,11 @@ $page_title = "Create an Account";
             justify-content: center;
             white-space: nowrap;
         }
-        .header-btn-ghost { background: transparent; color: var(--text, #0c1b33); }
+        .header-btn-ghost { background: transparent; color: rgba(254, 250, 224, 0.92); }
         .header-btn-primary {
-            background: linear-gradient(135deg, var(--primary, #14b8a6), #3ad0be);
-            color: white;
-            box-shadow: 0 12px 30px rgba(20, 184, 166, 0.35);
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+            color: #071009;
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.28);
         }
         .header-btn:hover { transform: translateY(-2px); }
         .auth-container {
@@ -257,14 +373,63 @@ $page_title = "Create an Account";
             min-height: calc(100vh - 200px);
             padding: 40px 0;
         }
-        .auth-card {\n            background: rgba(255, 255, 255, 0.95);\n            border: 1px solid rgba(12, 27, 51, 0.05);\n            border-radius: 24px;\n            padding: 40px;\n            box-shadow: 0 18px 40px rgba(12, 27, 51, 0.08);\n            width: 100%;\n            max-width: 480px;\n        }\n        .auth-header {\n            text-align: center;\n            margin-bottom: 32px;\n        }\n        .auth-header h1 {\n            font-size: 32px;\n            margin: 0 0 8px;\n            font-weight: 800;\n            color: var(--text);\n        }\n        .auth-header p {\n            color: var(--muted);\n            margin: 0;\n            font-size: 16px;\n        }\n        .btn {\n            border: 0;\n            cursor: pointer;\n            border-radius: 14px;\n            font-weight: 700;\n            font-size: 15px;\n            padding: 14px 18px;\n            text-decoration: none;\n            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;\n            width: 100%;\n            display: block;\n            text-align: center;\n        }\n        .btn-primary {\n            background: linear-gradient(135deg, var(--primary), #3ad0be);\n            color: white;\n            box-shadow: 0 12px 30px rgba(20, 184, 166, 0.35);\n        }\n        .btn-primary:hover { transform: translateY(-2px); }\n        .text-link {\n            color: var(--primary-dark);\n            text-decoration: none;\n            font-weight: 600;\n        }\n        .text-link:hover { text-decoration: underline; }\n        .role-selection { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 24px; }\n        .role-card { \n            background: var(--bg-card, #F8F9F7); \n            border: 2px solid var(--border-soft, #D8E2DD); \n            border-radius: 16px; \n            padding: 20px; \n            cursor: pointer; \n            transition: all 0.2s ease;\n            text-align: center;\n        }\n        .role-card:hover { \n            border-color: var(--accent-primary, #7FAFA3); \n            box-shadow: 0 8px 20px rgba(127, 175, 163, 0.15);\n            transform: translateY(-2px);\n        }\n        .role-card.active { \n            border-color: var(--accent-primary, #7FAFA3); \n            background: rgba(127, 175, 163, 0.08);\n            box-shadow: 0 8px 20px rgba(127, 175, 163, 0.15);\n        }\n        .role-icon svg { width: 32px; height: 32px; fill: var(--primary); margin-bottom: 8px; }\n        .role-title { font-weight: 700; color: var(--text); margin-bottom: 4px; }\n        .role-description { color: var(--muted); font-size: 0.9rem; }\n        @media (max-width: 768px) {\n            header { position: static; flex-wrap: wrap; gap: 12px; }\n            nav { width: 100%; justify-content: center; }\n            .auth-card { padding: 28px; }\n        }        .page-header { text-align: center; margin-bottom: 24px; }
+        .auth-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-soft);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+            width: 100%;
+            max-width: 480px;
+        }
+        .auth-header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        .auth-header h1 {
+            font-size: 32px;
+            margin: 0 0 8px;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+        .auth-header p {
+            color: var(--text-muted);
+            margin: 0;
+            font-size: 16px;
+        }
+        .btn {
+            border: 0;
+            cursor: pointer;
+            border-radius: 14px;
+            font-weight: 700;
+            font-size: 15px;
+            padding: 14px 18px;
+            text-decoration: none;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+            width: 100%;
+            display: block;
+            text-align: center;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+            color: #071009;
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.28);
+        }
+        .btn-primary:hover { transform: translateY(-2px); }
+        .text-link {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .text-link:hover { color: var(--accent-primary); text-decoration: underline; }
+        .page-header { text-align: center; margin-bottom: 24px; }
         .page-header h1 { font-weight: 800; margin: 0; }
         .page-header p { color: var(--text-secondary); margin-top: 8px; }
         .role-selection { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
-        .role-card { background: var(--bg-card, #F8F9F7); border: 2px solid var(--border-soft, #D8E2DD); border-radius: 16px; padding: 16px; cursor: pointer; transition: all var(--transition-fast); }
-        .role-card.active, .role-card:hover { border-color: var(--accent-primary, #7FAFA3); box-shadow: var(--shadow-sm); }
-        .role-title { font-weight: 700; }
-        .role-description { color: var(--text-secondary); font-size: 0.9rem; }
+        .role-card { background: rgba(16, 27, 21, 0.72); border: 2px solid rgba(240, 247, 244, 0.14); border-radius: 16px; padding: 16px; cursor: pointer; transition: all var(--transition-fast); }
+        .role-card.active, .role-card:hover { border-color: rgba(57, 255, 20, 0.45); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.26); }
+        .role-title { font-weight: 700; color: var(--text-primary); }
+        .role-description { color: var(--text-muted); font-size: 0.9rem; }
 
         /* Override legacy mobile header rules (keeps updated header fixed) */
         @media (max-width: 768px) {
@@ -280,7 +445,7 @@ $page_title = "Create an Account";
         <header>
             <div class="header-inner">
                 <a class="brand" href="<?php echo is_logged_in() ? '../dashboard/index.php' : '../index.php'; ?>">
-                    <img src="../images/logo.png" alt="Safe Space" style="width: 40px; height: 40px; border-radius: 12px;">
+                    <img src="../images/logo.png" alt="Safe Space" style="width: 40px; height: 40px; border-radius: 12px; object-fit: cover; object-position: center;">
                     Safe Space
                 </a>
                 <nav>
@@ -338,6 +503,109 @@ $page_title = "Create an Account";
                         </div>
                     </div>
                     <input type="hidden" name="user_type" id="user_type" value="<?php echo htmlspecialchars($form_data['user_type'] ?? ''); ?>">
+                </div>
+
+                <!-- Professional Details (only for Professional role) -->
+                <div id="professionalFields" style="display:none;">
+                    <div class="form-group">
+                        <label for="pro_specialization" class="form-label">Specialization <span class="required">*</span></label>
+                        <div class="input-wrapper">
+                            <input type="text" id="pro_specialization" name="pro_specialization" class="form-input" placeholder="e.g., Anxiety, Depression, Trauma" value="<?php echo htmlspecialchars($form_data['pro_specialization'] ?? ''); ?>">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pro_bio" class="form-label">Short Bio</label>
+                        <div class="input-wrapper">
+                            <textarea id="pro_bio" name="pro_bio" class="form-input" style="min-height: 110px;" placeholder="A short introduction clients will see..."><?php echo htmlspecialchars($form_data['pro_bio'] ?? ''); ?></textarea>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <div>
+                            <label for="pro_consultation_fee" class="form-label">Consultation Fee <span class="required">*</span></label>
+                            <div class="input-wrapper">
+                                <input type="number" step="0.01" min="0" id="pro_consultation_fee" name="pro_consultation_fee" class="form-input" placeholder="e.g., 800" value="<?php echo htmlspecialchars($form_data['pro_consultation_fee'] ?? ''); ?>">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="pro_years_experience" class="form-label">Years of Experience <span class="required">*</span></label>
+                            <div class="input-wrapper">
+                                <input type="number" min="0" max="80" id="pro_years_experience" name="pro_years_experience" class="form-input" placeholder="e.g., 5" value="<?php echo htmlspecialchars($form_data['pro_years_experience'] ?? ''); ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <div>
+                            <label for="pro_license_number" class="form-label">License Number <span class="required">*</span></label>
+                            <div class="input-wrapper">
+                                <input type="text" id="pro_license_number" name="pro_license_number" class="form-input" placeholder="e.g., BD-PSY-12345" value="<?php echo htmlspecialchars($form_data['pro_license_number'] ?? ''); ?>">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="pro_license_state" class="form-label">License State/Region</label>
+                            <div class="input-wrapper">
+                                <input type="text" id="pro_license_state" name="pro_license_state" class="form-input" placeholder="e.g., Dhaka" value="<?php echo htmlspecialchars($form_data['pro_license_state'] ?? ''); ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pro_license_country" class="form-label">License Country</label>
+                        <div class="input-wrapper">
+                            <input type="text" id="pro_license_country" name="pro_license_country" class="form-input" placeholder="e.g., BD" value="<?php echo htmlspecialchars($form_data['pro_license_country'] ?? ''); ?>">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <div>
+                            <label for="pro_degree" class="form-label">Degree <span class="required">*</span></label>
+                            <div class="input-wrapper">
+                                <input type="text" id="pro_degree" name="pro_degree" class="form-input" placeholder="e.g., MSc Psychology" value="<?php echo htmlspecialchars($form_data['pro_degree'] ?? ''); ?>">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="pro_degree_type" class="form-label">Degree Type</label>
+                            <div class="input-wrapper">
+                                <input type="text" id="pro_degree_type" name="pro_degree_type" class="form-input" placeholder="e.g., Masters" value="<?php echo htmlspecialchars($form_data['pro_degree_type'] ?? ''); ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <div>
+                            <label for="pro_education_institution" class="form-label">Education Institution</label>
+                            <div class="input-wrapper">
+                                <input type="text" id="pro_education_institution" name="pro_education_institution" class="form-input" placeholder="e.g., University of ..." value="<?php echo htmlspecialchars($form_data['pro_education_institution'] ?? ''); ?>">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="pro_graduation_year" class="form-label">Graduation Year</label>
+                            <div class="input-wrapper">
+                                <input type="number" min="1950" max="<?php echo (int)date('Y') + 1; ?>" id="pro_graduation_year" name="pro_graduation_year" class="form-input" placeholder="e.g., 2020" value="<?php echo htmlspecialchars($form_data['pro_graduation_year'] ?? ''); ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pro_languages" class="form-label">Languages</label>
+                        <div class="input-wrapper">
+                            <input type="text" id="pro_languages" name="pro_languages" class="form-input" placeholder="e.g., English, Bangla" value="<?php echo htmlspecialchars($form_data['pro_languages'] ?? ''); ?>">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pro_therapy_approaches" class="form-label">Therapy Approaches</label>
+                        <div class="input-wrapper">
+                            <textarea id="pro_therapy_approaches" name="pro_therapy_approaches" class="form-input" style="min-height: 110px;" placeholder="e.g., CBT, DBT, ACT, Mindfulness..."><?php echo htmlspecialchars($form_data['pro_therapy_approaches'] ?? ''); ?></textarea>
+                        </div>
+                    </div>
+
+                    <div class="checkbox-wrapper" style="margin-top: 8px;">
+                        <input type="checkbox" id="pro_works_with_kids" name="pro_works_with_kids" <?php echo ((int)($form_data['pro_works_with_kids'] ?? 0) === 1) ? 'checked' : ''; ?>>
+                        <label for="pro_works_with_kids">I work with kids / teens</label>
+                    </div>
                 </div>
                 <!-- Full Name -->
                 <div class="form-group">
@@ -473,6 +741,16 @@ $page_title = "Create an Account";
             
             // Set hidden input value
             document.getElementById('user_type').value = role;
+
+            // Toggle professional fields
+            updateProfessionalFields();
+        }
+
+        function updateProfessionalFields() {
+            const userType = document.getElementById('user_type').value;
+            const proBox = document.getElementById('professionalFields');
+            if (!proBox) return;
+            proBox.style.display = (userType === 'professional') ? 'block' : 'none';
         }
 
         // Password toggle
@@ -496,6 +774,9 @@ $page_title = "Create an Account";
                 return false;
             }
         });
+
+        // Initial toggle on page load
+        updateProfessionalFields();
     </script>
     </div>
 </body>

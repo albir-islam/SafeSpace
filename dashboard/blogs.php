@@ -16,6 +16,9 @@ $user_id = get_user_id();
 $db = Database::getInstance();
 $conn = $db->getConnection();
 
+// Optional: share a forum post into the blog feed (prefill + open modal)
+$share_forum_post_id = (int)($_GET['share_forum_post_id'] ?? 0);
+
 // Blog categories (must choose one)
 $blog_categories = [
     'Anxiety & Worry',
@@ -74,7 +77,8 @@ $success_message = '';
 $error_message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_blog'])) {
     $title = sanitize_input($_POST['blog_title'] ?? '');
-    $category = sanitize_input($_POST['blog_category'] ?? '');
+    // Do NOT sanitize_input() the category; it HTML-escapes '&' which breaks matching.
+    $category = trim((string)($_POST['blog_category'] ?? ''));
     $content = sanitize_input($_POST['blog_content'] ?? '');
 
     if ($title === '' || $category === '' || $content === '') {
@@ -226,6 +230,7 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
             transition: all var(--transition-fast);
             font-weight: 600;
             font-size: 0.9rem;
+            color: var(--text-primary);
         }
 
         .filter-btn:hover,
@@ -294,6 +299,7 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
             border-radius: 16px;
             box-shadow: var(--shadow-sm);
             overflow: hidden;
+            position: relative;
         }
 
         .post-open {
@@ -453,10 +459,10 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
             display: flex;
             gap: 0.25rem;
             padding: 0.5rem 0.6rem;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: 999px;
-            box-shadow: 0 12px 30px rgba(12, 27, 51, 0.15);
-            border: 1px solid var(--border-soft, #D8E2DD);
+            box-shadow: var(--shadow-md);
+            border: 1px solid var(--border-soft);
             opacity: 0;
             pointer-events: none;
             transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -465,6 +471,12 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
 
         .feed-reaction:hover .reaction-popup,
         .feed-reaction:focus-within .reaction-popup {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(-2px) scale(1);
+        }
+
+        .feed-reaction.is-open .reaction-popup {
             opacity: 1;
             pointer-events: auto;
             transform: translateY(-2px) scale(1);
@@ -657,10 +669,7 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
                     Blog
                 </h2>
                 <div class="top-bar-right">
-                    <a href="notifications.php" style="text-decoration: none; color: var(--text-primary); font-weight: 600; padding: 8px 16px; background: var(--light-bg); border-radius: 8px; display: inline-flex; align-items: center; gap: 8px;">
-                        <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                        Notifications
-                    </a>
+                    <?php include 'includes/notification_dropdown.php'; ?>
                 </div>
             </div>
 
@@ -719,7 +728,7 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
 
                     <div style="display: flex; gap: 1rem; margin-top: 2rem; flex-wrap: wrap;">
                         <a href="index.php" class="btn btn-primary">Back to Dashboard</a>
-                        <a href="profile.php" class="btn btn-secondary">My Profile</a>
+                        <a href="profile_settings.php" class="btn btn-secondary">Profile Settings</a>
                     </div>
                 </div>
 
@@ -778,6 +787,38 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
                         }
                     });
 
+                    // Share-from-forum: open the create modal and prefill
+                    (function initForumSharePrefill() {
+                        const shareForumPostId = <?php echo json_encode($share_forum_post_id); ?>;
+                        if (!shareForumPostId) return;
+
+                        const modal = document.getElementById('newBlogModal');
+                        if (!modal) return;
+
+                        const titleInput = modal.querySelector('input[name="blog_title"]');
+                        const contentArea = modal.querySelector('textarea[name="blog_content"]');
+                        const categorySelect = modal.querySelector('select[name="blog_category"]');
+
+                        const link = `forum_view.php?post_id=${shareForumPostId}`;
+                        if (titleInput && !titleInput.value) titleInput.value = 'Shared a forum post';
+                        if (contentArea && !contentArea.value) contentArea.value = `Sharing a forum post:\n${link}`;
+
+                        // Try to pick a reasonable default category if empty
+                        if (categorySelect && !categorySelect.value) {
+                            const preferred = ['General Support', 'Self-Care & Habits', 'Relationships & Family'];
+                            for (const label of preferred) {
+                                const opt = Array.from(categorySelect.options).find(o => o.value === label);
+                                if (opt) {
+                                    categorySelect.value = opt.value;
+                                    break;
+                                }
+                            }
+                        }
+
+                        openNewBlogModal();
+                        titleInput?.focus();
+                    })();
+
                     (function initFeedActions() {
                         const toast = document.createElement('div');
                         toast.className = 'toast';
@@ -820,9 +861,28 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
                                 const labelEl = wrapper.querySelector('.active-reaction-label');
                                 const reactionTotalEl = wrapper.closest('.post-card')?.querySelector('[data-reaction-total]');
 
+                                function setPopupOpen(open) {
+                                    wrapper.classList.toggle('is-open', open);
+                                    if (trigger) trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+                                }
+
+                                trigger?.addEventListener('click', (e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+
+                                    const isOpen = wrapper.classList.contains('is-open');
+                                    document.querySelectorAll('.feed-reaction.is-open').forEach(w => {
+                                        if (w === wrapper) return;
+                                        w.classList.remove('is-open');
+                                        w.querySelector('.reaction-trigger')?.setAttribute('aria-expanded', 'false');
+                                    });
+                                    setPopupOpen(!isOpen);
+                                });
+
                                 popup?.querySelectorAll('.reaction-option').forEach(btn => {
                                     btn.addEventListener('click', async (e) => {
                                         e.preventDefault();
+                                        e.stopPropagation();
                                         const reactionType = btn.dataset.reaction;
 
                                         try {
@@ -843,6 +903,7 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
                                                 labelEl.textContent = reactionType ? (reactionType.charAt(0).toUpperCase() + reactionType.slice(1)) : 'React';
                                             }
                                             if (reactionTotalEl) reactionTotalEl.textContent = String(data.total_reactions ?? 0);
+                                            setPopupOpen(false);
                                             showToast('Reaction saved');
                                         } catch (err) {
                                             console.error(err);
@@ -935,6 +996,31 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
                                     }
                                 });
                             });
+
+                            // Three-dot menu toggle
+                            container.querySelectorAll('.ss-three-dot-btn').forEach(btn => {
+                                if (btn.dataset.bound === '1') return;
+                                btn.dataset.bound = '1';
+                                btn.addEventListener('click', (e) => {
+                                    e.stopPropagation();
+                                    const menu = btn.nextElementSibling;
+                                    const isOpen = menu.style.display !== 'none';
+                                    document.querySelectorAll('.ss-three-dot-menu').forEach(m => m.style.display = 'none');
+                                    menu.style.display = isOpen ? 'none' : 'block';
+                                });
+                            });
+
+                            // Report trigger
+                            container.querySelectorAll('.ss-report-trigger').forEach(btn => {
+                                if (btn.dataset.bound === '1') return;
+                                btn.dataset.bound = '1';
+                                btn.addEventListener('click', () => {
+                                    const contentType = btn.dataset.contentType;
+                                    const contentId = btn.dataset.contentId;
+                                    document.querySelectorAll('.ss-three-dot-menu').forEach(m => m.style.display = 'none');
+                                    openReportModal(contentType, contentId);
+                                });
+                            });
                         }
 
                         const blogFilters = document.getElementById('blogFilters');
@@ -1021,11 +1107,21 @@ if ($__ss_is_ajax && (string)($_GET['ajax'] ?? '') === '1') {
 
                         // Initial bind
                         bindFeedActions(document);
+
+                        // Close three-dot menus on outside click
+                        document.addEventListener('click', () => {
+                            document.querySelectorAll('.ss-three-dot-menu').forEach(m => m.style.display = 'none');
+                            document.querySelectorAll('.feed-reaction.is-open').forEach(w => {
+                                w.classList.remove('is-open');
+                                w.querySelector('.reaction-trigger')?.setAttribute('aria-expanded', 'false');
+                            });
+                        });
                         // Updated by Shuvo - END
                     })();
                 </script>
             </div>
         </main>
     </div>
+    <?php include 'includes/report_modal.php'; ?>
 </body>
 </html>

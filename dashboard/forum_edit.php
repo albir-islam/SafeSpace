@@ -176,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_forum_post']))
 
                             <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
                                 <button type="submit" name="update_forum_post" class="btn btn-primary">Save Changes</button>
-                                <a href="profile.php" class="btn btn-secondary">Back to Profile</a>
+                                <a href="profile_settings.php" class="btn btn-secondary">Back to Profile Settings</a>
                                 <a href="forum_view.php?post_id=<?php echo (int)$post['post_id']; ?>" class="btn btn-secondary">View Post</a>
                             </div>
                         </form>

@@ -6,6 +6,7 @@
  */
 
 require_once '../config/config.php';
+require_once __DIR__ . '/rewards_lib.php';
 
 // Check if user is logged in
 if (!is_logged_in()) {
@@ -14,30 +15,104 @@ if (!is_logged_in()) {
 
 check_session_timeout();
 
+// Refresh user session data in case role/type changed (e.g., volunteer approval)
+if (function_exists('refresh_user_session_from_db')) {
+    refresh_user_session_from_db();
+}
+
 $user_id = get_user_id();
 $db = Database::getInstance();
 $conn = $db->getConnection();
 
-// Get user info
-$user_stmt = $conn->prepare("SELECT user_id, username, user_type, profile_picture FROM users WHERE user_id = ?");
+// Check if unique_user_id column exists (for backward compatibility)
+$columns = ss_db_columns($conn, 'users');
+$has_unique_user_id = isset($columns['unique_user_id']);
+$has_cover_photo = isset($columns['cover_photo']);
+
+// Get user info - adapt to schema
+$user_fields = ['user_id', 'full_name', 'username'];
+if ($has_unique_user_id) {
+    $user_fields[] = 'unique_user_id';
+}
+$user_fields[] = 'user_type';
+$user_fields[] = 'profile_picture';
+$user_fields[] = 'bio';
+$user_fields[] = 'country';
+if ($has_cover_photo) {
+    $user_fields[] = 'cover_photo';
+}
+
+$user_stmt = $conn->prepare('SELECT ' . implode(', ', $user_fields) . ' FROM users WHERE user_id = ?');
+
+if (!$user_stmt) {
+    die('Database error: Could not prepare user query.');
+}
 $user_stmt->bind_param("i", $user_id);
 $user_stmt->execute();
 $user_result = $user_stmt->get_result();
 $user = $user_result->fetch_assoc();
 $user_stmt->close();
 
+// Cover photo URL for dashboard header (supports both users.cover_photo and profile_media)
+$cover_url = '';
+if ($has_cover_photo) {
+    $cover_path = trim((string)($user['cover_photo'] ?? ''));
+    if ($cover_path !== '') {
+        $cover_url = $cover_path;
+        if (!str_starts_with($cover_url, 'http') && !str_starts_with($cover_url, '../') && !str_starts_with($cover_url, '/')) {
+            $cover_url = '../' . $cover_url;
+        }
+    }
+}
+
+if ($cover_url === '' && function_exists('ss_db_table_exists') && ss_db_table_exists($conn, 'profile_media')) {
+    $pm_stmt = $conn->prepare("SELECT file_path FROM profile_media WHERE user_id = ? AND media_type = 'cover_photo' ORDER BY uploaded_at DESC LIMIT 1");
+    if ($pm_stmt) {
+        $pm_stmt->bind_param('i', $user_id);
+        $pm_stmt->execute();
+        $pm_res = $pm_stmt->get_result();
+        $pm_row = $pm_res ? $pm_res->fetch_assoc() : null;
+        $pm_stmt->close();
+
+        $pm_path = trim((string)($pm_row['file_path'] ?? ''));
+        if ($pm_path !== '') {
+            $cover_url = $pm_path;
+            if (!str_starts_with($cover_url, 'http') && !str_starts_with($cover_url, '../') && !str_starts_with($cover_url, '/')) {
+                $cover_url = '../' . $cover_url;
+            }
+        }
+    }
+}
+
 $is_professional_user = (($user['user_type'] ?? '') === 'professional');
 $professional_profile = $is_professional_user ? get_professional_profile((int)$user_id) : null;
+
+// Ensure gamification rows exist and ranks are synced (non-professional only)
+if (!$is_professional_user && function_exists('ss_points_ensure_row')) {
+    ss_points_ensure_row((int)$user_id);
+    if (function_exists('ss_points_sync_rank_badges')) {
+        ss_points_sync_rank_badges((int)$user_id);
+    }
+}
 
 // Get user points (non-professional only)
 $user_points = [];
 if (!$is_professional_user) {
-    $points_stmt = $conn->prepare("SELECT total_points, tier_level, streak_days FROM user_points WHERE user_id = ?");
-    $points_stmt->bind_param("i", $user_id);
-    $points_stmt->execute();
-    $points_result = $points_stmt->get_result();
-    $user_points = $points_result->fetch_assoc();
-    $points_stmt->close();
+    if (function_exists('ss_rewards_get_user_summary')) {
+        $summary = ss_rewards_get_user_summary((int)$user_id);
+        $user_points = [
+            'total_points' => (int)($summary['total_points'] ?? 0),
+            'tier_level' => (string)($summary['tier_status'] ?? 'Bronze'),
+            'monthly_points' => (int)($summary['monthly_points'] ?? 0),
+        ];
+    } else {
+        $points_stmt = $conn->prepare("SELECT total_points, tier_level FROM user_points WHERE user_id = ?");
+        $points_stmt->bind_param("i", $user_id);
+        $points_stmt->execute();
+        $points_result = $points_stmt->get_result();
+        $user_points = $points_result->fetch_assoc() ?: [];
+        $points_stmt->close();
+    }
 }
 
 // Get today's mood (non-professional only)
@@ -71,11 +146,115 @@ while ($row = $forum_result->fetch_assoc()) {
 }
 $forum_stmt->close();
 
+// Recent blog activity (own posts)
+$recent_blogs = [];
+$blog_stmt = $conn->prepare("\n    SELECT blog_id, title, category, status, created_at\n    FROM blog_posts\n    WHERE user_id = ? AND status <> 'deleted'\n    ORDER BY created_at DESC LIMIT 5\n");
+if ($blog_stmt) {
+    $blog_stmt->bind_param('i', $user_id);
+    $blog_stmt->execute();
+    $blog_res = $blog_stmt->get_result();
+    while ($row = $blog_res->fetch_assoc()) {
+        $recent_blogs[] = $row;
+    }
+    $blog_stmt->close();
+}
+
+// Communities the user is a member of
+$my_communities = [];
+$my_comm_stmt = $conn->prepare("\n    SELECT c.community_id, c.name, cm.role, cm.joined_at\n    FROM community_members cm\n    JOIN communities c ON c.community_id = cm.community_id\n    WHERE cm.user_id = ? AND c.status = 'approved'\n    ORDER BY cm.joined_at DESC\n    LIMIT 12\n");
+if ($my_comm_stmt) {
+    $my_comm_stmt->bind_param('i', $user_id);
+    $my_comm_stmt->execute();
+    $my_comm_res = $my_comm_stmt->get_result();
+    while ($row = $my_comm_res->fetch_assoc()) {
+        $my_communities[] = $row;
+    }
+    $my_comm_stmt->close();
+}
+
+// Recent posts from communities the user is a member of
+$community_posts = [];
+// Start of updated code:
+$comm_posts_stmt = $conn->prepare("\n    SELECT cp.post_id, cp.community_id, cp.title, cp.content, cp.is_anonymous, cp.created_at,\n           c.name AS community_name,\n           u.full_name AS author_full_name\n    FROM community_posts cp\n    JOIN community_members cm ON cm.community_id = cp.community_id AND cm.user_id = ?\n    JOIN communities c ON c.community_id = cp.community_id\n    JOIN users u ON u.user_id = cp.user_id\n    WHERE cp.status = 'published' AND c.status = 'approved'\n    ORDER BY cp.created_at DESC\n    LIMIT 8\n");
+// End of updated code.
+if ($comm_posts_stmt) {
+    $comm_posts_stmt->bind_param('i', $user_id);
+    $comm_posts_stmt->execute();
+    $comm_posts_res = $comm_posts_stmt->get_result();
+    while ($row = $comm_posts_res->fetch_assoc()) {
+        $community_posts[] = $row;
+    }
+    $comm_posts_stmt->close();
+}
+
+// Booking reminders (client side)
+$booking_rows = [];
+if (!$is_professional_user) {
+    $booking_stmt = $conn->prepare("\n        SELECT ps.session_id, ps.status, ps.scheduled_at, ps.created_at,\n               p.full_name AS professional_name, p.specialization AS professional_specialization\n        FROM professional_sessions ps\n        LEFT JOIN professionals p ON p.user_id = ps.professional_user_id\n        WHERE ps.client_user_id = ? AND ps.status IN ('requested','accepted')\n        ORDER BY (ps.scheduled_at IS NULL) DESC, ps.scheduled_at ASC, ps.created_at DESC\n        LIMIT 3\n    ");
+    if ($booking_stmt) {
+        $booking_stmt->bind_param('i', $user_id);
+        if ($booking_stmt->execute()) {
+            $booking_res = $booking_stmt->get_result();
+            while ($row = $booking_res->fetch_assoc()) {
+                $booking_rows[] = $row;
+            }
+        }
+        $booking_stmt->close();
+    }
+}
+
+// Mixed feed (forum + blog + community)
+$__ss_feed_items = [];
+foreach ($recent_posts as $p) {
+    $__ss_feed_items[] = [
+        'type' => 'forum',
+        'ts' => (string)($p['created_at'] ?? ''),
+        'title' => (string)($p['title'] ?? ''),
+        'meta' => 'Forum • ' . (string)($p['category'] ?? ''),
+        'href' => 'forum_view.php?post_id=' . (int)($p['post_id'] ?? 0),
+        'snippet' => '',
+        'by' => '',
+    ];
+}
+foreach ($recent_blogs as $b) {
+    $status = (string)($b['status'] ?? 'published');
+    $__ss_feed_items[] = [
+        'type' => 'blog',
+        'ts' => (string)($b['created_at'] ?? ''),
+        'title' => (string)($b['title'] ?? ''),
+        'meta' => 'Blog • ' . (string)($b['category'] ?? '') . ($status !== 'published' ? ' • ' . strtoupper($status) : ''),
+        'href' => 'blog_view.php?blog_id=' . (int)($b['blog_id'] ?? 0),
+        'snippet' => '',
+        'by' => '',
+    ];
+}
+foreach ($community_posts as $cp) {
+    $__ss_feed_items[] = [
+        'type' => 'community',
+        'ts' => (string)($cp['created_at'] ?? ''),
+        'title' => (string)($cp['title'] ?? ''),
+        'meta' => 'Community • ' . (string)($cp['community_name'] ?? ''),
+        'href' => 'community_post_view.php?community_id=' . (int)($cp['community_id'] ?? 0) . '&post_id=' . (int)($cp['post_id'] ?? 0),
+        'snippet' => (string)($cp['content'] ?? ''),
+        // Start of updated code:
+        'by' => !empty($cp['is_anonymous']) ? 'Anonymous' : ss_signup_display_name($cp['author_full_name'] ?? null, 0, false),
+        // End of updated code.
+    ];
+}
+
+usort($__ss_feed_items, static function ($a, $b) {
+    $ta = strtotime((string)($a['ts'] ?? ''));
+    $tb = strtotime((string)($b['ts'] ?? ''));
+    return $tb <=> $ta;
+});
+
+$__ss_feed_items = array_slice($__ss_feed_items, 0, 10);
+
 // Get user badges (non-professional only)
 $badges = [];
 if (!$is_professional_user) {
     $badge_stmt = $conn->prepare(" 
-        SELECT badge_name, badge_description FROM user_badges
+        SELECT badge_name, badge_description, badge_icon FROM user_badges
         WHERE user_id = ?
         ORDER BY earned_at DESC LIMIT 6
     ");
@@ -86,6 +265,85 @@ if (!$is_professional_user) {
         $badges[] = $row;
     }
     $badge_stmt->close();
+}
+
+// Dashboard slider content (non-professional only)
+$__ss_slider_slides = [];
+if (!$is_professional_user) {
+    // Daily rotating constructive criticism
+    $day_key = (int)date('z');
+    $daily_critiques = [
+        ['title' => 'Gentle challenge', 'text' => 'Pick one tiny habit to improve today. Make it 2 minutes — consistency beats intensity.'],
+        ['title' => 'Reality check', 'text' => 'If you missed a goal yesterday, adjust the goal — don’t punish yourself. Restart smaller.'],
+        ['title' => 'Boundary reminder', 'text' => 'Say “no” to one draining thing today. You’re protecting your energy, not being rude.'],
+        ['title' => 'Focus tip', 'text' => 'Do one important task before scrolling. One win changes the whole day.'],
+        ['title' => 'Self-talk audit', 'text' => 'Replace one harsh sentence with a coaching sentence: “I’m learning, not failing.”'],
+    ];
+    $crit = $daily_critiques[$day_key % count($daily_critiques)];
+
+    // Daily rotating feel-good movie
+    $feel_good_movies = [
+        ['title' => 'Feel-good movie', 'text' => 'Today’s pick: The Pursuit of Happyness — a reminder that effort matters.'],
+        ['title' => 'Feel-good movie', 'text' => 'Today’s pick: Forrest Gump — simple kindness can change everything.'],
+        ['title' => 'Feel-good movie', 'text' => 'Today’s pick: The Intern — calm growth and second chances.'],
+        ['title' => 'Feel-good movie', 'text' => 'Today’s pick: Hidden Figures — progress is built by persistence.'],
+        ['title' => 'Feel-good movie', 'text' => 'Today’s pick: The Blind Side — support can be life-changing.'],
+    ];
+    $movie = $feel_good_movies[$day_key % count($feel_good_movies)];
+
+    // Featured blog (latest published)
+    $featured_blog = null;
+    $fb = $conn->prepare("SELECT blog_id, title, category FROM blog_posts WHERE status = 'published' ORDER BY created_at DESC LIMIT 1");
+    if ($fb) {
+        $fb->execute();
+        $featured_blog = $fb->get_result()->fetch_assoc() ?: null;
+        $fb->close();
+    }
+
+    // Latest announcement for this user
+    $latest_announcement = null;
+    if (function_exists('ss_get_notifications_by_category')) {
+        $anns = ss_get_notifications_by_category((int)$user_id, 'announcement', 1, false);
+        $latest_announcement = $anns[0] ?? null;
+    }
+
+    $__ss_slider_slides = [
+        [
+            'k' => 'critique',
+            'title' => (string)$crit['title'],
+            'text' => (string)$crit['text'],
+            'href' => 'mood_tracker.php',
+            'tag' => 'Daily'
+        ],
+        [
+            'k' => 'movie',
+            'title' => (string)$movie['title'],
+            'text' => (string)$movie['text'],
+            'href' => 'blogs.php',
+            'tag' => 'Daily'
+        ],
+        [
+            'k' => 'blog',
+            'title' => 'Featured blog',
+            'text' => $featured_blog ? (string)($featured_blog['title'] ?? 'Read something helpful today') : 'Read something helpful today',
+            'href' => $featured_blog ? ('blog_view.php?blog_id=' . (int)($featured_blog['blog_id'] ?? 0)) : 'blogs.php',
+            'tag' => $featured_blog ? (string)($featured_blog['category'] ?? 'Blog') : 'Blog'
+        ],
+        [
+            'k' => 'announcement',
+            'title' => 'Announcement',
+            'text' => $latest_announcement ? (string)($latest_announcement['title'] ?? 'Check your latest updates') : 'Check your latest updates',
+            'href' => 'notifications.php',
+            'tag' => $latest_announcement ? (string)($latest_announcement['priority'] ?? 'Update') : 'Update'
+        ],
+        [
+            'k' => 'community',
+            'title' => 'Community spotlight',
+            'text' => 'Join a community, share a win, or ask for support — you’re not alone.',
+            'href' => 'community.php',
+            'tag' => 'Connect'
+        ],
+    ];
 }
 $notif_stmt = $conn->prepare("SELECT COUNT(*) AS unread_count FROM notifications WHERE user_id = ? AND is_read = FALSE");
 $notif_stmt->bind_param("i", $user_id);
@@ -215,16 +473,58 @@ if ($is_professional_user) {
 }
 
 // Calculate tier progress
-$tier_info = [
-    'bronze' => ['min' => 0, 'max' => 499],
-    'silver' => ['min' => 500, 'max' => 1499],
-    'gold' => ['min' => 1500, 'max' => 999999]
-];
-$current_points = $user_points['total_points'] ?? 0;
-$current_tier = $user_points['tier_level'] ?? 'bronze';
-$tier_data = $tier_info[$current_tier];
-$tier_progress = (($current_points - $tier_data['min']) / ($tier_data['max'] - $tier_data['min'])) * 100;
-$tier_progress = min($tier_progress, 100);
+$current_points = (int)($user_points['total_points'] ?? 0);
+$current_tier = (string)($user_points['tier_level'] ?? 'bronze');
+
+// Rank progress based on trophy thresholds (more useful than fixed tier ranges).
+$rank_icon = ucfirst($current_tier);
+$rank_label = ucfirst($current_tier);
+$rank_next_label = '';
+$tier_progress = 0;
+
+if (function_exists('ss_rank_definitions')) {
+    $defs = ss_rank_definitions();
+    usort($defs, function ($a, $b) {
+        return ((int)$a['min']) <=> ((int)$b['min']);
+    });
+
+    $current_def = null;
+    $next_def = null;
+    foreach ($defs as $d) {
+        if ($current_points >= (int)$d['min']) {
+            $current_def = $d;
+        } else {
+            $next_def = $d;
+            break;
+        }
+    }
+
+    if ($current_def) {
+        $rank_icon = (string)($current_def['icon'] ?? '');
+        $rank_label = (string)($current_def['name'] ?? ucfirst($current_tier));
+        $min_now = (int)($current_def['min'] ?? 0);
+        if ($next_def) {
+            $min_next = (int)($next_def['min'] ?? ($min_now + 1));
+            $span = max(1, $min_next - $min_now);
+            $tier_progress = (($current_points - $min_now) / $span) * 100;
+            $tier_progress = max(0, min($tier_progress, 100));
+            $rank_next_label = 'Next: ' . (string)($next_def['name'] ?? 'Next') . ' at ' . $min_next . ' pts';
+        } else {
+            $tier_progress = 100;
+            $rank_next_label = 'Max rank reached';
+        }
+    }
+} else {
+    // Fallback for older deployments
+    $tier_info = [
+        'bronze' => ['min' => 0, 'max' => 499],
+        'silver' => ['min' => 500, 'max' => 1499],
+        'gold' => ['min' => 1500, 'max' => 999999]
+    ];
+    $tier_data = $tier_info[$current_tier] ?? $tier_info['bronze'];
+    $tier_progress = (($current_points - $tier_data['min']) / max(1, ($tier_data['max'] - $tier_data['min']))) * 100;
+    $tier_progress = max(0, min($tier_progress, 100));
+}
 
 ?>
 <!DOCTYPE html>
@@ -234,68 +534,292 @@ $tier_progress = min($tier_progress, 100);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | Safe Space</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <link rel="stylesheet" href="includes/dashboard-layout.css">
     <style>
-        .dashboard-wrapper {
+        .ss-profile-shell {
+            border: 1px solid var(--border-soft);
+            border-radius: 16px;
+            overflow: hidden;
+            background: var(--bg-card);
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 16px;
+        }
+
+        .ss-cover {
+            height: 180px;
+            --ss-cover-image: none;
+            background-image:
+                var(--ss-cover-image),
+                radial-gradient(900px 260px at 28% 10%, rgba(57, 255, 20, 0.14), transparent 60%),
+                radial-gradient(900px 260px at 82% 0%, rgba(240, 247, 244, 0.06), transparent 60%),
+                linear-gradient(135deg, var(--shell-bg-solid), var(--bg-surface));
+            background-size: cover, auto, auto, auto;
+            background-position: center, 28% 10%, 82% 0%, 0 0;
+            background-repeat: no-repeat;
+        }
+
+        .ss-head {
             display: flex;
-            min-height: 100vh;
-        }
-
-        .sidebar {
-            width: 260px;
-            background: var(--bg-surface, #F3F5F2);
-            border-right: 1px solid var(--border-soft, #D8E2DD);
-            padding: 0;
-            position: fixed;
-            top: 0;
-            left: 0;
-            height: 100vh;
-            overflow-y: auto;
-        }
-
-        .main-content {
-            flex: 1;
-            margin-left: 260px;
-            padding: 0;
-        }
-
-        .top-bar {
-            background: var(--bg-surface, #F3F5F2);
-            border-bottom: 1px solid var(--border-soft, #D8E2DD);
-            padding: 0 32px;
-            display: flex;
+            align-items: flex-end;
             justify-content: space-between;
-            align-items: center;
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            height: 64px;
+            gap: 14px;
+            padding: 14px 16px 16px;
         }
 
-        .top-bar-right {
+        .ss-head-left {
             display: flex;
-            gap: 16px;
-            align-items: center;
+            align-items: flex-end;
+            gap: 14px;
+            min-width: 0;
         }
 
-        .nav-brand {
-            padding: 12px 24px;
-            height: 64px;
-            border-bottom: 1px solid var(--border-soft, #D8E2DD);
-            font-size: 1.3rem;
-            font-weight: 700;
+        .ss-avatar {
+            width: 96px;
+            height: 96px;
+            border-radius: 999px;
+            background: var(--shell-bg-solid);
+            border: 5px solid rgba(240, 247, 244, 0.10);
+            display: grid;
+            place-items: center;
             color: var(--text-primary);
+            font-weight: 950;
+            font-size: 32px;
+            margin-top: -64px;
+            overflow: hidden;
+            flex: 0 0 auto;
+        }
+
+        .ss-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .ss-meta {
+            min-width: 0;
+        }
+
+        .ss-meta h1 {
+            margin: 0;
+            font-size: 1.55rem;
+            font-weight: 950;
+            color: var(--text-primary);
+            line-height: 1.1;
+        }
+
+        .ss-meta .sub {
+            margin: 6px 0 0;
+            color: var(--text-secondary);
+            font-weight: 650;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .ss-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-soft);
+            background: var(--bg-soft);
+            font-weight: 800;
+            font-size: 0.92rem;
+            color: var(--text-primary);
+            text-decoration: none;
+        }
+
+        .ss-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .ss-btn {
+            appearance: none;
+            border: 1px solid rgba(57, 255, 20, 0.28);
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.18), rgba(57, 255, 20, 0.06));
+            color: var(--text-primary);
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-weight: 900;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: var(--shadow-sm), var(--shadow-glow);
+            transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+            white-space: nowrap;
+        }
+
+        .ss-btn:hover {
+            transform: translateY(-1px);
+            border-color: rgba(57, 255, 20, 0.38);
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.24), rgba(57, 255, 20, 0.08));
+        }
+
+        .ss-grid {
+            display: grid;
+            grid-template-columns: 0.95fr 1.25fr;
+            gap: 14px;
+            align-items: start;
+        }
+
+        .ss-card {
+            padding: 16px;
+        }
+
+        .ss-card + .ss-card {
+            margin-top: 16px;
+        }
+
+        .ss-kv {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .ss-kv .kv {
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            background: var(--bg-soft);
+            padding: 10px 12px;
+        }
+
+        .ss-kv .kv .k {
+            font-weight: 800;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+        }
+
+        .ss-kv .kv .v {
+            font-weight: 950;
+            color: var(--text-primary);
+            font-size: 1.2rem;
+            margin-top: 2px;
+        }
+
+        .ss-quick {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .ss-quick a {
             display: flex;
             align-items: center;
-            gap: 12px;
+            justify-content: center;
+            gap: 10px;
+            padding: 12px;
+            border-radius: 14px;
+            border: 1px solid var(--border-soft);
+            background: var(--bg-soft);
+            color: var(--text-primary);
             text-decoration: none;
-            cursor: pointer;
-            transition: opacity 0.2s ease;
+            font-weight: 900;
+            transition: transform 0.18s ease, background 0.18s ease;
         }
 
-        .nav-brand:hover {
-            opacity: 0.8;
+        .ss-quick a:hover {
+            transform: translateY(-1px);
+            background: var(--accent-soft);
         }
 
+        .ss-post {
+            border: 1px solid var(--border-soft);
+            border-radius: 14px;
+            background: var(--bg-soft);
+            padding: 14px;
+        }
+
+        .ss-post + .ss-post {
+            margin-top: 12px;
+        }
+
+        .ss-post-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .ss-post-type {
+            font-weight: 950;
+            color: var(--text-primary);
+        }
+
+        .ss-post-meta {
+            color: var(--text-secondary);
+            font-weight: 650;
+            font-size: 0.92rem;
+        }
+
+        .ss-post-title {
+            margin: 0;
+            font-weight: 950;
+            color: var(--text-primary);
+            font-size: 1.05rem;
+        }
+
+        .ss-post-snippet {
+            margin-top: 8px;
+            color: var(--text-secondary);
+            font-weight: 650;
+            line-height: 1.6;
+        }
+
+        .ss-post a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .ss-post a:hover .ss-post-title {
+            text-decoration: underline;
+        }
+
+        .ss-feed-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .ss-feed-list li {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border-soft);
+        }
+
+        .ss-feed-list li:last-child {
+            border-bottom: 0;
+        }
+
+        .ss-feed-title {
+            font-weight: 950;
+            color: var(--text-primary);
+            margin: 0;
+        }
+
+        .ss-feed-sub {
+            margin: 6px 0 0;
+            color: var(--text-secondary);
+            font-weight: 650;
+            font-size: 0.92rem;
+        }
+
+        @media (max-width: 980px) {
+            .ss-grid {
+                grid-template-columns: 1fr;
+            }
+            .ss-quick {
+                grid-template-columns: 1fr;
+            }
+        }
         .brand-badge {
             width: 40px;
             height: 40px;
@@ -309,40 +833,14 @@ $tier_progress = min($tier_progress, 100);
             font-size: 16px;
         }
 
-        .nav-links {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            padding: 0 12px;
-        }
-
-        .nav-links a {
-            padding: 12px 16px;
-            border-radius: var(--radius-sm);
-            text-decoration: none;
-            font-weight: 500;
-            transition: all var(--transition-fast);
-            font-size: 0.9rem;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .nav-links a.active {
-            background: var(--accent-primary, #7FAFA3);
-            color: #FFFFFF;
-        }
-
-        .nav-links a:not(.active) {
-            color: var(--text-secondary);
-        }
-
-        .nav-links a:not(.active):hover {
-            background: var(--bg-card, #F8F9F7);
-        }
-
         .content-area {
-            padding: 2rem;
+            padding: 18px 28px;
+        }
+
+        .ss-container {
+            width: 100%;
+            max-width: none;
+            margin: 0;
         }
 
         .header-card {
@@ -372,12 +870,24 @@ $tier_progress = min($tier_progress, 100);
             display: inline-flex;
             align-items: center;
             gap: 10px;
-            background: rgba(255, 255, 255, 0.2);
+            background: rgba(240, 247, 244, 0.08);
+            border: 1px solid rgba(240, 247, 244, 0.12);
             padding: 12px 20px;
             border-radius: var(--radius-md);
             font-size: 1.1rem;
             font-weight: 600;
-            backdrop-filter: blur(10px);
+        }
+
+        a.mood-badge {
+            text-decoration: none;
+            color: inherit;
+            cursor: pointer;
+            transition: transform 0.2s ease, background 0.2s ease;
+        }
+
+        a.mood-badge:hover {
+            background: rgba(240, 247, 244, 0.12);
+            transform: translateY(-2px);
         }
 
         .mood-emoji-large {
@@ -459,7 +969,7 @@ $tier_progress = min($tier_progress, 100);
         }
 
         .badge-item:hover {
-            background: rgba(127, 175, 163, 0.15);
+            background: var(--accent-soft);
             transform: scale(1.05);
         }
 
@@ -472,6 +982,101 @@ $tier_progress = min($tier_progress, 100);
             font-size: 0.75rem;
             font-weight: 600;
             color: var(--text-primary);
+        }
+
+        .ss-slider {
+            position: relative;
+            margin-top: 0.75rem;
+            border-radius: 14px;
+            border: 1px solid var(--border-soft);
+            background: var(--bg-soft);
+            box-shadow: var(--shadow-sm);
+            overflow: hidden;
+            min-height: 140px;
+        }
+
+        .ss-slider-viewport {
+            overflow: hidden;
+        }
+
+        .ss-slider-track {
+            display: flex;
+            width: 100%;
+            transform: translateX(0%);
+            transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
+        }
+
+        .ss-slide {
+            flex: 0 0 100%;
+            padding: 14px 14px 38px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .ss-slide-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .ss-slide-title {
+            font-weight: 950;
+            color: var(--text-primary);
+        }
+
+        .ss-slide-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 900;
+            border: 1px solid rgba(57, 255, 20, 0.22);
+            background: rgba(57, 255, 20, 0.10);
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .ss-slide-text {
+            margin-top: 10px;
+            color: var(--text-secondary);
+            line-height: 1.55;
+        }
+
+        .ss-slide-cta {
+            margin-top: 10px;
+            color: var(--primary-color);
+            font-weight: 900;
+            text-decoration: none;
+            display: inline-flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .ss-slider-dots {
+            position: absolute;
+            left: 12px;
+            right: 12px;
+            bottom: 10px;
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .ss-slider-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 999px;
+            border: 1px solid rgba(240, 247, 244, 0.18);
+            background: rgba(240, 247, 244, 0.08);
+            cursor: pointer;
+        }
+
+        .ss-slider-dot.is-active {
+            background: var(--accent-primary);
+            border-color: rgba(57, 255, 20, 0.40);
         }
 
         .activity-list {
@@ -562,259 +1167,377 @@ $tier_progress = min($tier_progress, 100);
         <main class="main-content">
             <!-- Top Bar with Notifications -->
             <div class="top-bar">
-                <h2 style="margin: 0; font-size: 18px; color: var(--text-primary);">Dashboard</h2>
+                <h2 style="margin: 0; font-size: 18px;">Dashboard</h2>
                 <div class="top-bar-right">
-                    <a href="notifications.php" style="text-decoration: none; color: var(--text-primary); font-weight: 600; padding: 8px 16px; background: var(--light-bg); border-radius: 8px; display: flex; align-items: center; gap: 8px;">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                        Notifications
-                        <?php if ($unread_count > 0): ?>
-                            <span style="background: #ef4444; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px;"><?php echo intval($unread_count); ?></span>
-                        <?php endif; ?>
-                    </a>
+                    <?php include 'includes/notification_dropdown.php'; ?>
                 </div>
             </div>
 
             <!-- Content Area -->
             <div class="content-area">
-        <div class="header-card">
-            <div class="header-left">
-                <h1>Welcome back, <?php echo htmlspecialchars($user['username']); ?>! <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; vertical-align: middle; margin-left: 8px;"><path d="M5.5 8c.7-.3 1.2-.8 1.5-1.7.3.9.8 1.4 1.5 1.7-.7.3-1.2.8-1.5 1.7-.3-.9-.8-1.4-1.5-1.7z M15 13c1.4-.7 2.4-1.6 3-2.9.6 1.3 1.6 2.2 3 2.9-1.4.7-2.4 1.6-3 2.9-.6-1.3-1.6-2.2-3-2.9z M22 10c1-.5 1.8-1.2 2.2-2.2.4 1 1.2 1.7 2.2 2.2-1 .5-1.8 1.2-2.2 2.2-.4-1-1.2-1.7-2.2-2.2z"/></svg></h1>
-                <p style="opacity: 0.9;">
-                    <?php echo $is_professional_user ? 'Professional workspace — participate in the community with verified guidance.' : 'Keep moving forward on your wellness journey'; ?>
-                </p>
-            </div>
-            <div class="header-right">
-                <?php if ($is_professional_user): ?>
-                    <div class="mood-badge">
-                        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" class="mood-emoji-large"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7z"/></svg>
-                        <span><?php echo htmlspecialchars(professional_authority_label($professional_profile['specialization'] ?? '', $professional_profile['verification_status'] ?? '')); ?></span>
-                    </div>
-                <?php else: ?>
-                    <?php if ($today_mood): ?>
-                        <div class="mood-badge">
-                            <span class="mood-emoji-large"><?php echo htmlspecialchars($today_mood['mood_emoji']); ?></span>
-                            <span><?php echo htmlspecialchars($today_mood['mood_label']); ?></span>
-                        </div>
-                    <?php else: ?>
-                        <div class="mood-badge">
-                            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" class="mood-emoji-large"><line x1="12" y1="2" x2="12" y2="22"/><polyline points="4 7 12 2 20 7"/><polyline points="4 17 12 22 20 17"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-                            <span>Log your mood</span>
-                        </div>
-                    <?php endif; ?>
-                <?php endif; ?>
-            </div>
-        </div>
+                <div class="ss-container">
+                    <?php
+                        // Start of updated code:
+                        $display_name = ss_signup_display_name($user['full_name'] ?? null, (int)$user_id, false);
+                        $initial = strtoupper(mb_substr($display_name, 0, 1));
+                        // End of updated code.
+                    ?>
 
-        <!-- Stats Grid -->
-        <div class="dashboard-grid">
-            <?php if ($is_professional_user): ?>
-                <div class="card">
-                    <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M12 2l7 4v6c0 5-3 9-7 10-4-1-7-5-7-10V6l7-4z"/></svg>Professional Status</div>
-                    <div class="stat-display"><?php echo htmlspecialchars(($professional_profile['verification_status'] ?? '') === 'verified' ? 'Verified' : 'Not Verified'); ?></div>
-                    <div class="stat-label">Account Verification</div>
-                    <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
-                        <?php echo htmlspecialchars($professional_profile['specialization'] ?? ''); ?>
-                    </p>
-                    <p style="margin-top: 0.5rem; font-size: 0.9rem; color: var(--text-secondary);">
-                        Accepting clients: <?php echo !empty($professional_profile['is_accepting_patients']) ? 'Yes' : 'No'; ?>
-                    </p>
-                </div>
+                    <div class="ss-profile-shell">
+                        <div class="ss-cover"<?php echo $cover_url !== '' ? ' style="--ss-cover-image: url(' . htmlspecialchars(json_encode($cover_url), ENT_QUOTES, 'UTF-8') . ');"' : ''; ?>></div>
+                        <div class="ss-head">
+                            <div class="ss-head-left">
+                                <div class="ss-avatar" aria-label="Profile avatar">
+                                    <?php if (!empty($user['profile_picture'])): ?>
+                                        <?php
+                                            $pic_path = (string)$user['profile_picture'];
+                                            if (!str_starts_with($pic_path, 'http') && !str_starts_with($pic_path, '../') && !str_starts_with($pic_path, '/')) {
+                                                $pic_path = '../' . $pic_path;
+                                            }
+                                        ?>
+                                        <img src="<?php echo htmlspecialchars($pic_path); ?>" alt="Profile picture">
+                                    <?php else: ?>
+                                        <?php echo htmlspecialchars($initial); ?>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="ss-meta">
+                                    <h1><?php echo htmlspecialchars($display_name); ?></h1>
+                                    <?php if (!empty($user['unique_user_id'])): ?>
+                                        <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; font-family: 'Courier New', monospace; letter-spacing: 1px;">
+                                            ID: <?php echo htmlspecialchars($user['unique_user_id']); ?>
+                                        </div>
+                                    <?php endif; ?>
+                                    <div class="sub">
+                                        <?php if ($is_professional_user): ?>
+                                            <span class="ss-pill"><?php echo htmlspecialchars(professional_authority_label($professional_profile['specialization'] ?? '', $professional_profile['verification_status'] ?? '')); ?></span>
+                                        <?php else: ?>
+                                            <?php if ($today_mood): ?>
+                                                <a class="ss-pill" href="mood_tracker.php">
+                                                    <span style="font-size: 18px; line-height: 1;"><?php echo htmlspecialchars($today_mood['mood_emoji']); ?></span>
+                                                    <span><?php echo htmlspecialchars($today_mood['mood_label']); ?></span>
+                                                </a>
+                                            <?php else: ?>
+                                                <a class="ss-pill" href="mood_tracker.php">Log your mood</a>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                        <?php if (!empty($user['country'])): ?>
+                                            <span class="ss-pill"><?php echo htmlspecialchars((string)$user['country']); ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
 
-                <div class="card">
-                    <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-9 14H7v-2h3v2zm0-4H7v-2h3v2zm0-4H7V7h3v2zm7 8h-5v-2h5v2zm0-4h-5v-2h5v2zm0-4h-5V7h5v2z"/></svg>Schedule & Requests</div>
-                    <div class="stat-display"><?php echo (int)$session_requested_count; ?></div>
-                    <div class="stat-label">New Session Requests</div>
-                    <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
-                        Upcoming accepted: <?php echo (int)$session_accepted_count; ?>
-                        <?php if ($session_follow_up_count > 0): ?>
-                            • Follow-ups: <?php echo (int)$session_follow_up_count; ?>
-                        <?php endif; ?>
-                    </p>
-                    <?php if ($next_session && !empty($next_session['scheduled_at'])): ?>
-                        <p style="margin-top: 0.5rem; font-size: 0.9rem; color: var(--text-secondary);">
-                            Next: <?php echo htmlspecialchars($next_session['client_alias'] ?? 'Client'); ?> • <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($next_session['scheduled_at']))); ?>
-                        </p>
-                    <?php else: ?>
-                        <p style="margin-top: 0.5rem; font-size: 0.9rem; color: var(--text-secondary);">
-                            Next: Not scheduled
-                        </p>
-                    <?php endif; ?>
-                    <p style="margin-top: 0.75rem; font-size: 0.9rem;">
-                        <a href="professionals.php" style="color: var(--primary-color); font-weight: 700; text-decoration: none;">Open session workspace</a>
-                    </p>
-                </div>
-
-                <div class="card">
-                    <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M21 15a4 4 0 0 1-4 4H7l-4 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>Work Summary</div>
-                    <div class="stat-display"><?php echo (int)$session_completed_count; ?></div>
-                    <div class="stat-label">Sessions Completed</div>
-                    <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
-                        High-risk open: <?php echo (int)$session_high_risk_open_count; ?>
-                        • Draft blogs: <?php echo (int)$professional_draft_blogs; ?>
-                    </p>
-                    <p style="margin-top: 0.5rem; font-size: 0.9rem; color: var(--text-secondary);">
-                        Forum replies: <?php echo (int)$professional_forum_replies; ?> • Threads: <?php echo (int)$professional_forum_posts; ?>
-                    </p>
-                    <p style="margin-top: 0.5rem; font-size: 0.9rem; color: var(--text-secondary);">
-                        Held items: <?php echo (int)$professional_flagged_items; ?>
-                    </p>
-                </div>
-            <?php else: ?>
-                <!-- Points Card -->
-                <div class="card">
-                    <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><polygon points="12 2 15.09 10.26 24 10.26 17.55 16.5 19.64 24.76 12 19.52 4.36 24.76 6.45 16.5 0 10.26 8.91 10.26"/></svg>Points & Tier</div>
-                    <div class="stat-display"><?php echo $user_points['total_points'] ?? 0; ?></div>
-                    <div class="stat-label">Total Points Earned</div>
-                    <div style="margin-top: 1rem;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
-                            <span style="font-weight: 600; color: var(--text-primary);">Tier Progress</span>
-                            <span style="color: var(--primary-color); font-weight: 700;">
-                                <?php echo ucfirst($current_tier); ?>
-                            </span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" style="width: <?php echo $tier_progress; ?>%"></div>
+                            <div class="ss-actions">
+                                <a class="ss-btn" href="profile_settings.php">
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                                    Edit profile
+                                </a>
+                                <a class="ss-btn" href="notifications.php">
+                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                                    Notifications
+                                </a>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Streak Card -->
-                <div class="card">
-                    <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l5.2 7.3v3.9h2V9.1h-2l-1.6 5.4L2.7 9h3V7H3c-.5 0-1 .4-1 1v4h3.6L9.6 7.7 9.9 15.1z"/></svg>Streak</div>
-                    <div class="stat-display"><?php echo $user_points['streak_days'] ?? 0; ?></div>
-                    <div class="stat-label">Day Streak</div>
-                    <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
-                        Keep logging your mood daily to build your streak!
-                    </p>
-                </div>
-
-                <!-- Badges Card -->
-                <div class="card">
-                    <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M6 9c0-1 .895-2 2-2h8c1.105 0 2 .895 2 2v8c0 1.105-.895 2-2 2H8c-1.105 0-2-.895-2-2V9z"/><path d="M9 5c0-.552.448-1 1-1h4c.552 0 1 .448 1 1"/></svg>Badges</div>
-                    <div class="stat-display"><?php echo count($badges); ?></div>
-                    <div class="stat-label">Earned</div>
-                    <?php if (count($badges) > 0): ?>
-                        <div class="badges-grid" style="margin-top: 1rem;">
-                            <?php foreach (array_slice($badges, 0, 3) as $badge): ?>
-                                <div class="badge-item" title="<?php echo htmlspecialchars($badge['badge_description']); ?>">
-                                    <div class="badge-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M6 9c0-1 .895-2 2-2h8c1.105 0 2 .895 2 2v8c0 1.105-.895 2-2 2H8c-1.105 0-2-.895-2-2V9z"/><path d="M9 5c0-.552.448-1 1-1h4c.552 0 1 .448 1 1"/></svg></div>
-                                    <div class="badge-name"><?php echo htmlspecialchars(substr($badge['badge_name'], 0, 10)); ?></div>
+                    <div class="ss-grid">
+                        <aside>
+                            <div class="card ss-card">
+                                <div class="card-title">Intro</div>
+                                <div style="color: var(--text-secondary); font-weight: 650; line-height: 1.55;">
+                                    <?php if (!empty($user['bio'])): ?>
+                                        <?php echo nl2br(htmlspecialchars((string)$user['bio'])); ?>
+                                    <?php else: ?>
+                                        Add a short bio so people can connect with you.
+                                    <?php endif; ?>
                                 </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php else: ?>
-                        <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-secondary);">
-                            Start engaging to earn badges!
-                        </p>
+                                <div style="margin-top: 12px;">
+                                    <a class="ss-btn" href="profile_settings.php">Update intro</a>
+                                </div>
+
+                                <?php if (!$is_professional_user): ?>
+                                    <div class="ss-kv">
+                                        <div class="kv">
+                                            <div class="k">Points</div>
+                                            <div class="v"><?php echo (int)($user_points['total_points'] ?? 0); ?></div>
+                                        </div>
+                                        <div class="kv">
+                                            <div class="k">Tier</div>
+                                            <div class="v"><?php echo htmlspecialchars($rank_icon . ' ' . $rank_label); ?></div>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+
+                            <?php if (!$is_professional_user): ?>
+                                <div class="card ss-card">
+                                    <div class="card-title">Badges</div>
+                                    <?php if (count($badges) > 0): ?>
+                                        <div class="badges-grid" style="margin-top: 10px;">
+                                            <?php foreach (array_slice($badges, 0, 6) as $badge): ?>
+                                                <div class="badge-item" title="<?php echo htmlspecialchars($badge['badge_description']); ?>">
+                                                    <div class="badge-icon"><?php echo !empty($badge['badge_icon']) ? htmlspecialchars($badge['badge_icon']) : '🏅'; ?></div>
+                                                    <div class="badge-name"><?php echo htmlspecialchars(substr($badge['badge_name'], 0, 12)); ?></div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php else: ?>
+                                        <div style="color: var(--text-secondary); font-weight: 650;">No badges yet. Start engaging to earn some.</div>
+                                    <?php endif; ?>
+                                </div>
+
+                                <?php if (count($booking_rows) > 0): ?>
+                                    <div class="card ss-card">
+                                        <div class="card-title">Bookings</div>
+                                        <div style="color: var(--text-secondary); font-weight: 650; line-height: 1.55;">
+                                            <?php foreach ($booking_rows as $bk): ?>
+                                                <?php
+                                                    $bk_status = (string)($bk['status'] ?? 'requested');
+                                                    $bk_dt = !empty($bk['scheduled_at']) ? date('M j, Y g:i A', strtotime((string)$bk['scheduled_at'])) : '';
+                                                    $bk_name = (string)($bk['professional_name'] ?? 'Professional');
+                                                    $bk_spec = (string)($bk['professional_specialization'] ?? '');
+                                                ?>
+                                                <div style="padding: 10px 0; border-bottom: 1px solid var(--border-soft);">
+                                                    <div style="font-weight: 900; color: var(--text-primary);">
+                                                        <?php echo htmlspecialchars($bk_name); ?>
+                                                        <?php if ($bk_spec !== ''): ?>
+                                                            <span style="color: var(--text-secondary); font-weight: 750;">• <?php echo htmlspecialchars($bk_spec); ?></span>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                    <div style="color: var(--text-secondary); font-weight: 650; font-size: 0.92rem;">
+                                                        <?php echo htmlspecialchars(strtoupper($bk_status)); ?>
+                                                        <?php if ($bk_dt !== ''): ?>
+                                                            • <?php echo htmlspecialchars($bk_dt); ?>
+                                                        <?php else: ?>
+                                                            • Scheduled time not set yet
+                                                        <?php endif; ?>
+                                                    </div>
+                                                </div>
+                                            <?php endforeach; ?>
+                                            <div style="padding-top: 10px;">
+                                                <a class="ss-btn" href="professionals.php">View professionals</a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+
+                                <div class="card ss-card">
+                                    <div class="card-title">Your Communities</div>
+                                    <?php if (count($my_communities) > 0): ?>
+                                        <div style="display: grid; gap: 10px; margin-top: 10px;">
+                                            <?php foreach (array_slice($my_communities, 0, 6) as $c): ?>
+                                                <a href="community_view.php?community_id=<?php echo (int)($c['community_id'] ?? 0); ?>" style="text-decoration: none; color: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-soft);">
+                                                    <div style="font-weight: 950; color: var(--text-primary);">
+                                                        <?php echo htmlspecialchars((string)($c['name'] ?? 'Community')); ?>
+                                                    </div>
+                                                    <div style="color: var(--text-secondary); font-weight: 650; font-size: 0.92rem;">
+                                                        Role: <?php echo htmlspecialchars((string)($c['role'] ?? 'member')); ?>
+                                                    </div>
+                                                </a>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <div style="margin-top: 12px;">
+                                            <a class="ss-btn" href="community.php">Explore community</a>
+                                        </div>
+                                    <?php else: ?>
+                                        <div style="color: var(--text-secondary); font-weight: 650;">You haven't joined any communities yet.</div>
+                                        <div style="margin-top: 12px;">
+                                            <a class="ss-btn" href="community.php">Find a community</a>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+                        </aside>
+
+                        <section>
+                            <div class="card ss-card">
+                                <div class="card-title">Create</div>
+                                <div style="color: var(--text-secondary); font-weight: 650;">Quick actions to keep the momentum.</div>
+                                <div class="ss-quick">
+                                    <a href="forum_edit.php">Post in Forum</a>
+                                    <a href="blog_edit.php">Write a Blog</a>
+                                    <a href="mood_tracker.php">Log Mood</a>
+                                </div>
+                            </div>
+
+                            <?php if (!$is_professional_user): ?>
+                                <div class="card ss-card">
+                                    <div class="card-title">Highlights</div>
+                                    <div class="stat-label">Auto-updates every 5 seconds • tap a dot to jump</div>
+
+                                    <div class="ss-slider" data-ss-slider="highlights">
+                                        <div class="ss-slider-viewport">
+                                            <div class="ss-slider-track">
+                                                <?php foreach ($__ss_slider_slides as $i => $sl): ?>
+                                                    <div class="ss-slide" data-href="<?php echo htmlspecialchars((string)($sl['href'] ?? '')); ?>" role="button" tabindex="0">
+                                                        <div class="ss-slide-top">
+                                                            <div class="ss-slide-title"><?php echo htmlspecialchars((string)($sl['title'] ?? '')); ?></div>
+                                                            <div class="ss-slide-tag"><?php echo htmlspecialchars((string)($sl['tag'] ?? '')); ?></div>
+                                                        </div>
+                                                        <div class="ss-slide-text"><?php echo htmlspecialchars((string)($sl['text'] ?? '')); ?></div>
+                                                        <div class="ss-slide-cta">Open <span aria-hidden="true">→</span></div>
+                                                    </div>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        </div>
+
+                                        <div class="ss-slider-dots" aria-label="Highlights slider dots">
+                                            <?php foreach ($__ss_slider_slides as $i => $_): ?>
+                                                <button type="button" class="ss-slider-dot <?php echo $i === 0 ? 'is-active' : ''; ?>" data-ss-dot="<?php echo (int)$i; ?>" aria-label="Go to slide <?php echo (int)($i + 1); ?>"></button>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <div class="card ss-card">
+                                <div class="card-title"><?php echo $is_professional_user ? 'Client Overview' : 'Your Feed'; ?></div>
+
+                                <?php if (!$is_professional_user): ?>
+                                    <?php if (count($__ss_feed_items) > 0): ?>
+                                        <?php foreach ($__ss_feed_items as $it): ?>
+                                            <?php
+                                                $it_type = (string)($it['type'] ?? 'post');
+                                                $it_ts = (string)($it['ts'] ?? '');
+                                                $it_title = (string)($it['title'] ?? '');
+                                                $it_meta = (string)($it['meta'] ?? '');
+                                                $it_href = (string)($it['href'] ?? '#');
+                                                $it_by = (string)($it['by'] ?? '');
+
+                                                $it_date = '';
+                                                if ($it_ts !== '') {
+                                                    $t = strtotime($it_ts);
+                                                    if ($t) {
+                                                        $it_date = date('M j, Y', $t);
+                                                    }
+                                                }
+
+                                                $snippet = (string)($it['snippet'] ?? '');
+                                                $snippet = trim(strip_tags($snippet));
+                                                if (mb_strlen($snippet) > 180) {
+                                                    $snippet = mb_substr($snippet, 0, 180) . '…';
+                                                }
+                                            ?>
+
+                                            <article class="ss-post">
+                                                <div class="ss-post-top">
+                                                    <div>
+                                                        <div class="ss-post-type"><?php echo htmlspecialchars(ucfirst($it_type)); ?></div>
+                                                        <div class="ss-post-meta">
+                                                            <?php echo htmlspecialchars($it_meta); ?>
+                                                            <?php if ($it_by !== ''): ?>
+                                                                • by <?php echo htmlspecialchars($it_by); ?>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </div>
+                                                    <div class="ss-post-meta"><?php echo htmlspecialchars($it_date); ?></div>
+                                                </div>
+
+                                                <a href="<?php echo htmlspecialchars($it_href); ?>">
+                                                    <h3 class="ss-post-title"><?php echo htmlspecialchars($it_title); ?></h3>
+                                                </a>
+
+                                                <?php if ($snippet !== ''): ?>
+                                                    <div class="ss-post-snippet"><?php echo htmlspecialchars($snippet); ?></div>
+                                                <?php endif; ?>
+                                            </article>
+                                        <?php endforeach; ?>
+                                    <?php else: ?>
+                                        <div style="color: var(--text-secondary); font-weight: 650;">No activity yet — start with a forum post, a blog, or join a community.</div>
+                                        <div style="margin-top: 12px; display:flex; gap:10px; flex-wrap: wrap;">
+                                            <a class="ss-btn" href="forum_edit.php">Post in Forum</a>
+                                            <a class="ss-btn" href="blogs.php">Write a Blog</a>
+                                            <a class="ss-btn" href="community.php">Join Community</a>
+                                        </div>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <div style="color: var(--text-secondary); font-weight: 650; line-height: 1.6;">
+                                        Use <a href="client_requests.php" style="color: var(--primary-color); font-weight: 900; text-decoration: none;">Client Requests</a> to accept sessions and manage follow-ups.
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </section>
+                    </div>
+
+                    <?php if (!$is_professional_user): ?>
+                        <script>
+                            (function () {
+                                var root = document.querySelector('[data-ss-slider="highlights"]');
+                                if (!root) return;
+
+                                var track = root.querySelector('.ss-slider-track');
+                                if (!track) return;
+
+                                var slides = Array.prototype.slice.call(root.querySelectorAll('.ss-slide'));
+                                var dots = Array.prototype.slice.call(root.querySelectorAll('.ss-slider-dot'));
+                                if (slides.length <= 1) return;
+
+                                var idx = 0;
+                                var interval = null;
+                                var resumeTimer = null;
+
+                                function clampIndex(n) {
+                                    n = (typeof n === 'number') ? n : 0;
+                                    if (n < 0) return 0;
+                                    if (n > slides.length - 1) return slides.length - 1;
+                                    return n;
+                                }
+
+                                function setActive(nextIdx) {
+                                    idx = clampIndex(nextIdx);
+                                    track.style.transform = 'translateX(' + (-idx * 100) + '%)';
+                                    dots.forEach(function (d, i) {
+                                        d.classList.toggle('is-active', i === idx);
+                                    });
+                                }
+
+                                function stopAuto() {
+                                    if (interval) {
+                                        clearInterval(interval);
+                                        interval = null;
+                                    }
+                                }
+
+                                function startAuto() {
+                                    stopAuto();
+                                    interval = setInterval(function () {
+                                        setActive((idx + 1) % slides.length);
+                                    }, 5000);
+                                }
+
+                                slides.forEach(function (s) {
+                                    function go() {
+                                        var href = s.getAttribute('data-href');
+                                        if (href) window.location.href = href;
+                                    }
+                                    s.addEventListener('click', go);
+                                    s.addEventListener('keydown', function (e) {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            go();
+                                        }
+                                    });
+                                });
+
+                                dots.forEach(function (d) {
+                                    d.addEventListener('click', function () {
+                                        var nextIdx = parseInt(d.getAttribute('data-ss-dot') || '0', 10);
+                                        if (isNaN(nextIdx)) nextIdx = 0;
+                                        setActive(nextIdx);
+
+                                        stopAuto();
+                                        if (resumeTimer) clearTimeout(resumeTimer);
+                                        resumeTimer = setTimeout(startAuto, 8000);
+                                    });
+                                });
+
+                                setActive(0);
+                                startAuto();
+                            })();
+                        </script>
                     <?php endif; ?>
+
                 </div>
-            <?php endif; ?>
-        </div>
-        <!-- Recent Activity / Professional Panel -->
-        <?php if ($is_professional_user): ?>
-            <div class="card">
-                <div class="card-title">Client Overview</div>
-                <ul class="activity-list">
-                    <?php if (count($today_schedule_rows) > 0): ?>
-                        <li>
-                            <div>
-                                <div class="activity-title">Today’s Schedule</div>
-                                <div class="activity-date">Accepted sessions scheduled for today</div>
-                            </div>
-                        </li>
-                        <?php foreach ($today_schedule_rows as $s): ?>
-                            <?php
-                                $needs_notes = empty($s['private_notes']);
-                                $duration = (int)($s['preferred_duration_minutes'] ?? 0);
-                                $session_type = (string)($s['preferred_session_type'] ?? '');
-                            ?>
-                            <li>
-                                <div>
-                                    <div class="activity-title">
-                                        <?php echo htmlspecialchars($s['client_alias'] ?? 'Client'); ?>
-                                        <?php if (!empty($s['risk_level'])): ?>
-                                            • Risk: <?php echo htmlspecialchars($s['risk_level']); ?>
-                                        <?php endif; ?>
-                                        <?php if (!empty($s['primary_concern'])): ?>
-                                            • <?php echo htmlspecialchars($s['primary_concern']); ?>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="activity-date">
-                                        <?php echo htmlspecialchars(date('g:i A', strtotime($s['scheduled_at']))); ?>
-                                        <?php if ($duration > 0): ?> • <?php echo (int)$duration; ?> min<?php endif; ?>
-                                        <?php if ($session_type !== ''): ?> • <?php echo htmlspecialchars($session_type); ?><?php endif; ?>
-                                        <?php if (!empty($s['follow_up_required'])): ?> • Follow-up<?php endif; ?>
-                                        <?php if ($needs_notes): ?> • Notes pending<?php endif; ?>
-                                    </div>
-                                </div>
-                            </li>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-
-                    <?php if (count($client_overview_rows) > 0): ?>
-                        <li>
-                            <div>
-                                <div class="activity-title">Recent Client Sessions</div>
-                                <div class="activity-date">Last interaction time, issue tags, and risk level (anonymized)</div>
-                            </div>
-                        </li>
-                        <?php foreach ($client_overview_rows as $s): ?>
-                            <?php
-                                $needs_notes = (in_array(($s['status'] ?? ''), ['completed'], true) && empty($s['private_notes']));
-                                $last_touch = $s['updated_at'] ?? null;
-                            ?>
-                            <li>
-                                <div>
-                                    <div class="activity-title">
-                                        <?php echo htmlspecialchars($s['client_alias'] ?? 'Client'); ?>
-                                        • <?php echo htmlspecialchars($s['status'] ?? ''); ?>
-                                        <?php if (!empty($s['risk_level'])): ?> • Risk: <?php echo htmlspecialchars($s['risk_level']); ?><?php endif; ?>
-                                        <?php if (!empty($s['primary_concern'])): ?> • <?php echo htmlspecialchars($s['primary_concern']); ?><?php endif; ?>
-                                    </div>
-                                    <div class="activity-date">
-                                        <?php if (!empty($last_touch)): ?>
-                                            Last interaction: <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($last_touch))); ?>
-                                        <?php endif; ?>
-                                        <?php if (!empty($s['scheduled_at'])): ?>
-                                            • Scheduled: <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($s['scheduled_at']))); ?>
-                                        <?php endif; ?>
-                                        <?php if (!empty($s['follow_up_required'])): ?> • Follow-up<?php endif; ?>
-                                        <?php if ($needs_notes): ?> • Notes pending<?php endif; ?>
-                                    </div>
-                                </div>
-                            </li>
-                        <?php endforeach; ?>
-                    <?php else: ?>
-                        <li>
-                            <div>
-                                <div class="activity-title">No client sessions yet</div>
-                                <div class="activity-date">Client requests will appear once submitted.</div>
-                            </div>
-                        </li>
-                    <?php endif; ?>
-                </ul>
-            </div>
-        <?php else: ?>
-            <?php if (count($recent_posts) > 0): ?>
-            <div class="card">
-                <div class="card-title">📝 Your Recent Posts</div>
-                <ul class="activity-list">
-                    <?php foreach ($recent_posts as $post): ?>
-                        <li>
-                            <div>
-                                <div class="activity-title"><?php echo htmlspecialchars(substr($post['title'], 0, 50)); ?></div>
-                                <div class="activity-date">
-                                    in <?php echo htmlspecialchars($post['category']); ?> • 
-                                    <?php echo date('M j, Y', strtotime($post['created_at'])); ?>
-                                </div>
-                            </div>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            </div>
-            <?php endif; ?>
-        <?php endif; ?>
-
             </div><!-- End content-area -->
         </main><!-- End main-content -->
     </div><!-- End dashboard-wrapper -->

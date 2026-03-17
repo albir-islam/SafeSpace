@@ -6,7 +6,11 @@
 
 require_once '../config/config.php';
 
-$diagnostics = [];
+// Admin-only page
+if (function_exists('require_admin')) {
+    require_admin();
+}
+
 $errors = [];
 $warnings = [];
 
@@ -14,7 +18,7 @@ $warnings = [];
 try {
     $db = Database::getInstance();
     $conn = $db->getConnection();
-    $diagnostics[] = "OK: Database connection successful";
+    // Intentionally not exposing system diagnostics in UI.
 } catch (Exception $e) {
     $errors[] = "ERROR: Database connection failed: " . $e->getMessage();
 }
@@ -23,7 +27,7 @@ try {
 if (isset($conn)) {
     $result = $conn->query("SHOW TABLES LIKE 'admins'");
     if ($result && $result->num_rows > 0) {
-        $diagnostics[] = "OK: Admins table exists";
+        // ok
     } else {
         $errors[] = "ERROR: Admins table not found in database";
     }
@@ -37,11 +41,11 @@ if (isset($conn)) {
     
     if ($result->num_rows > 0) {
         $admin = $result->fetch_assoc();
-        $diagnostics[] = "OK: Admin user 'admin' exists in database";
+        // ok
         
         // Check if admin is active
         if ($admin['is_active']) {
-            $diagnostics[] = "OK: Admin account is ACTIVE";
+            // ok
         } else {
             $errors[] = "ERROR: Admin account is DEACTIVATED";
         }
@@ -49,52 +53,32 @@ if (isset($conn)) {
         // Test password verification
         $test_password = 'Admin@123';
         if (verify_password($test_password, $admin['password_hash'])) {
-            $diagnostics[] = "OK: Password 'Admin@123' matches admin hash";
+            // ok
         } else {
             $errors[] = "ERROR: Password 'Admin@123' does NOT match admin hash";
-            
-            // Show hash info
-            $diagnostics[] = "INFO: Admin password hash: " . $admin['password_hash'];
-            $diagnostics[] = "INFO: Hash algorithm: " . substr($admin['password_hash'], 0, 4);
-            $diagnostics[] = "INFO: Hash length: " . strlen($admin['password_hash']);
         }
     } else {
         $errors[] = "ERROR: Admin user 'admin' not found in database";
-        $diagnostics[] = "INFO: Available admins:";
-        
-        $all_admins = $conn->query("SELECT admin_id, username, email, role, is_active FROM admins");
-        if ($all_admins && $all_admins->num_rows > 0) {
-            while ($row = $all_admins->fetch_assoc()) {
-                $diagnostics[] = "  - Username: {$row['username']}, Email: {$row['email']}, Role: {$row['role']}, Active: " . ($row['is_active'] ? 'Yes' : 'No');
-            }
-        } else {
-            $diagnostics[] = "  - No admin users found";
-        }
     }
     $stmt->close();
 }
 
-// Test 4: Check config file
-$diagnostics[] = "INFO: Database: " . DB_NAME;
-$diagnostics[] = "INFO: Host: " . DB_HOST;
-$diagnostics[] = "INFO: User: " . DB_USER;
-
 // Test 5: Session check
 if (session_status() === PHP_SESSION_ACTIVE) {
-    $diagnostics[] = "OK: Session is active";
+    // ok
 } else {
     $warnings[] = "WARN: Session is not active";
 }
 
 // Test 6: Functions check
 if (function_exists('verify_password')) {
-    $diagnostics[] = "OK: verify_password() function exists";
+    // ok
 } else {
     $errors[] = "ERROR: verify_password() function not found";
 }
 
 if (function_exists('hash_password')) {
-    $diagnostics[] = "OK: hash_password() function exists";
+    // ok
 } else {
     $errors[] = "ERROR: hash_password() function not found";
 }
@@ -107,11 +91,17 @@ if (function_exists('hash_password')) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Login Diagnostic | Safe Space</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <?php // updated by shuvo starts ?>
+    <link rel="stylesheet" href="../assets/css/admin-ui.css">
+    <?php // updated by shuvo ends ?>
     <style>
         body {
             background: linear-gradient(135deg, #434343 0%, #000000 100%);
             min-height: 100vh;
-            padding: 2rem;
+            /* updated by shuvo starts */
+            padding: 0;
+            margin: 0;
+            /* updated by shuvo ends */
             color: #fff;
         }
         
@@ -271,7 +261,15 @@ if (function_exists('hash_password')) {
         }
     </style>
 </head>
-<body>
+<body class="ss-admin-body">
+<?php
+// updated by shuvo starts
+require_once __DIR__ . '/includes/admin_ui.php';
+ss_admin_ui_body_open('Diagnostics', [
+    'adminName' => (string)($_SESSION['admin_name'] ?? ''),
+]);
+// updated by shuvo ends
+?>
     <div class="diagnostic-container">
         <!-- Header -->
         <div class="diagnostic-header">
@@ -298,25 +296,6 @@ if (function_exists('hash_password')) {
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
-
-        <!-- Diagnostics Section -->
-        <div class="section">
-            <div class="section-title"><svg class="icon icon--sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg> System Diagnostics</div>
-            <?php foreach ($diagnostics as $diagnostic): ?>
-                <?php
-                    if (strpos($diagnostic, 'OK:') === 0) {
-                        $class = 'success';
-                    } elseif (strpos($diagnostic, 'ERROR:') === 0) {
-                        $class = 'error';
-                    } elseif (strpos($diagnostic, 'INFO:') === 0) {
-                        $class = 'info';
-                    } else {
-                        $class = 'info';
-                    }
-                ?>
-                <div class="diagnostic-item <?php echo $class; ?>"><?php echo htmlspecialchars($diagnostic); ?></div>
-            <?php endforeach; ?>
-        </div>
 
         <!-- Status Summary -->
         <div style="text-align: center; margin-top: 2rem;">
@@ -358,5 +337,10 @@ if (function_exists('hash_password')) {
             <a href="../index.php" class="btn-diagnostic btn-home">🏠 Go to Home</a>
         </div>
     </div>
+<?php
+// updated by shuvo starts
+ss_admin_ui_body_close();
+// updated by shuvo ends
+?>
 </body>
 </html>

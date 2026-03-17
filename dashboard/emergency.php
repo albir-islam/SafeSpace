@@ -169,10 +169,10 @@ $hotline_groups = [
         }
 
         .places-list {
-            border: 2px solid var(--light-gray);
+            background: var(--bg-card, #F8F9F7);
             border-radius: var(--radius-lg);
-            background: white;
-            padding: 1rem;
+            padding: 1.5rem;
+            box-shadow: var(--shadow-sm);
             min-height: 180px;
         }
 
@@ -187,7 +187,7 @@ $hotline_groups = [
 
         .place-row {
             padding: 10px 0;
-            border-bottom: 1px solid var(--light-gray);
+            border-bottom: 1px solid var(--border-soft, rgba(240, 247, 244, 0.14));
             display: flex;
             justify-content: space-between;
             gap: 12px;

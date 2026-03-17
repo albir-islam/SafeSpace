@@ -2,14 +2,15 @@
 /**
  * Local (developer machine) overrides.
  *
- * Copy this file to `config.local.php` and fill in the values.
- * This keeps secrets out of `config.php`.
+ * Copy this file to `config.local.php` and customize values for your machine.
+ * Note: `config.local.php` is ignored by git.
  */
 
 return [
-    // Your MySQL settings (do NOT change the database; just match its existing credentials)
-    'DB_HOST' => 'localhost',
+    // Use 127.0.0.1 to force TCP (avoids named-pipe/shared-memory differences vs "localhost" on Windows).
+    'DB_HOST' => '127.0.0.1',
+    'DB_PORT' => 3306,
     'DB_USER' => 'root',
-    'DB_PASS' => 'YOUR_MYSQL_PASSWORD_HERE',
+    'DB_PASS' => '',
     'DB_NAME' => 'safe_space_db',
 ];

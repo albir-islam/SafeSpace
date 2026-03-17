@@ -17,16 +17,18 @@ if ($blog_id <= 0) {
 }
 
 // Get blog details
+// Start of updated code:
 $post_sql = "
     SELECT bp.blog_id, bp.title, bp.category, bp.content, bp.created_at, bp.view_count, bp.comment_count,
            bp.user_id, bp.is_professional_post,
-           u.username, u.user_type,
+           u.username, u.full_name AS user_full_name, u.user_type,
            p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
     FROM blog_posts bp
     JOIN users u ON bp.user_id = u.user_id
     LEFT JOIN professionals p ON p.user_id = u.user_id
     WHERE bp.blog_id = ? AND bp.status = 'published'
 ";
+// End of updated code.
 $post_stmt = $conn->prepare($post_sql);
 if (!$post_stmt) {
     error_log('blog_view.php: failed to prepare blog query: ' . $conn->error);
@@ -124,9 +126,10 @@ $reaction_counts_stmt->close();
 $total_reactions = array_sum($reaction_counts);
 
 // Get comments
+// Start of updated code:
 $comments_sql = "
     SELECT bc.comment_id, bc.content, bc.created_at,
-           u.username, u.user_type,
+           u.username, u.full_name AS user_full_name, u.user_type,
            p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
     FROM blog_comments bc
     JOIN users u ON bc.user_id = u.user_id
@@ -134,6 +137,7 @@ $comments_sql = "
     WHERE bc.blog_id = ? AND bc.status = 'published'
     ORDER BY bc.created_at ASC
 ";
+// End of updated code.
 $comments_stmt = $conn->prepare($comments_sql);
 if (!$comments_stmt) {
     error_log('blog_view.php: failed to prepare comments query: ' . $conn->error);
@@ -258,10 +262,10 @@ $comments_stmt->close();
             display: flex;
             gap: 0.25rem;
             padding: 0.5rem 0.6rem;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: 999px;
-            box-shadow: 0 12px 30px rgba(12, 27, 51, 0.15);
-            border: 1px solid var(--border-soft, #D8E2DD);
+            box-shadow: var(--shadow-md);
+            border: 1px solid var(--border-soft);
             opacity: 0;
             pointer-events: none;
             transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -270,6 +274,12 @@ $comments_stmt->close();
 
         .reaction-wrapper:hover .reaction-popup,
         .reaction-wrapper:focus-within .reaction-popup {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(-2px) scale(1);
+        }
+
+        .reaction-wrapper.is-open .reaction-popup {
             opacity: 1;
             pointer-events: auto;
             transform: translateY(-2px) scale(1);
@@ -361,10 +371,7 @@ $comments_stmt->close();
                     Blog Post
                 </h2>
                 <div class="top-bar-right">
-                    <a href="notifications.php" style="text-decoration: none; color: var(--text-primary); font-weight: 600; padding: 8px 16px; background: var(--light-bg); border-radius: 8px; display: inline-flex; align-items: center; gap: 8px;">
-                        <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                        Notifications
-                    </a>
+                    <?php include 'includes/notification_dropdown.php'; ?>
                 </div>
             </div>
 
@@ -383,7 +390,9 @@ $comments_stmt->close();
                         </h1>
 
                         <div class="post-meta">
-                            <span><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg> <?php echo htmlspecialchars($post['username']); ?></span>
+                            <?php // Start of updated code: ?>
+                            <span><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg> <?php echo htmlspecialchars(ss_signup_display_name($post['user_full_name'] ?? null, (int)($post['user_id'] ?? 0), false)); ?></span>
+                            <?php // End of updated code. ?>
                             <span><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg> <?php echo date('M j, Y \a\t g:i A', strtotime($post['created_at'])); ?></span>
                             <span><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> <?php echo (int)$post['view_count']; ?> views</span>
                         </div>
@@ -414,6 +423,35 @@ $comments_stmt->close();
                                 <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
                                 Comment
                             </button>
+
+                            <!-- Share Dropdown -->
+                            <div class="ss-share-wrap" style="position:relative;display:inline-block;">
+                                <button type="button" class="action-chip ss-share-btn-toggle" aria-label="Share">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                                    Share
+                                </button>
+                                <div class="ss-share-dropdown" style="display:none;position:absolute;bottom:calc(100% + 6px);left:0;background:var(--bg-card);border:1px solid var(--border-soft);border-radius:12px;box-shadow:var(--shadow-md);min-width:170px;z-index:50;padding:6px 0;">
+                                    <button type="button" class="ss-share-copy-btn" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        Copy link
+                                    </button>
+                                    <button type="button" class="ss-share-forum-btn" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                                        Share to forum
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Three-dot Report Menu -->
+                            <div class="ss-three-dot-wrap" style="position:relative;display:inline-block;">
+                                <button type="button" class="action-chip ss-three-dot-btn" aria-label="More options" style="padding:6px 10px;font-size:1.2rem;line-height:1;letter-spacing:2px;">&#x2026;</button>
+                                <div class="ss-three-dot-menu" style="display:none;position:absolute;bottom:calc(100% + 6px);right:0;background:var(--bg-card);border:1px solid var(--border-soft);border-radius:12px;box-shadow:var(--shadow-md);min-width:160px;z-index:50;padding:6px 0;">
+                                    <button type="button" class="ss-report-trigger" data-content-type="blog_post" data-content-id="<?php echo $blog_id; ?>" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                                        Report
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                         <div class="post-actions-meta">
                             <span class="reaction-count-chip" id="reactionCountChip">
@@ -438,7 +476,9 @@ $comments_stmt->close();
                                 <div class="comment-item">
                                     <div class="comment-meta">
                                         <span class="comment-author">
-                                            <?php echo htmlspecialchars($comment['username']); ?>
+                                            <?php // Start of updated code: ?>
+                                            <?php echo htmlspecialchars(ss_signup_display_name($comment['user_full_name'] ?? null, 0, false)); ?>
+                                            <?php // End of updated code. ?>
                                             <?php if (($comment['user_type'] ?? '') === 'professional'): ?>
                                                 <span class="pro-chip" style="margin-left: 8px;"><?php echo htmlspecialchars(professional_expert_content_label($comment['professional_specialization'] ?? '', $comment['professional_verification_status'] ?? '')); ?></span>
                                             <?php endif; ?>
@@ -469,7 +509,7 @@ $comments_stmt->close();
                     </div>
 
                     <div style="display: flex; gap: 1rem; margin-top: 1.5rem; flex-wrap: wrap;">
-                        <a href="profile.php" class="btn btn-secondary">My Profile</a>
+                        <a href="profile_settings.php" class="btn btn-secondary">Profile Settings</a>
                     </div>
                 </div>
 
@@ -515,14 +555,31 @@ $comments_stmt->close();
                         reactionPopup?.querySelectorAll('.reaction-option')?.forEach(btn => {
                             btn.addEventListener('click', async (e) => {
                                 e.preventDefault();
+                                e.stopPropagation();
                                 const reactionType = btn.dataset.reaction;
 
                                 try {
                                     await sendReaction(reactionType);
+                                    reactionWrapper?.classList.remove('is-open');
+                                    reactionTrigger?.setAttribute('aria-expanded', 'false');
                                 } catch (err) {
                                     console.error(err);
                                 }
                             });
+                        });
+
+                        // Click-to-toggle reaction popup (works on touch/mobile)
+                        reactionTrigger?.addEventListener('click', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const isOpen = reactionWrapper?.classList.contains('is-open');
+                            reactionWrapper?.classList.toggle('is-open', !isOpen);
+                            reactionTrigger.setAttribute('aria-expanded', (!isOpen).toString());
+                        });
+
+                        reactionPopup?.addEventListener('click', (e) => {
+                            // Keep outside-click handler from closing before selection
+                            e.stopPropagation();
                         });
 
                         scrollButtons.forEach(btn => {
@@ -531,10 +588,95 @@ $comments_stmt->close();
                                 target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                             });
                         });
+
+                        // Share dropdown toggle
+                        document.querySelectorAll('.ss-share-btn-toggle').forEach(btn => {
+                            btn.addEventListener('click', (e) => {
+                                e.stopPropagation();
+                                const dd = btn.nextElementSibling;
+                                const isOpen = dd.style.display !== 'none';
+                                document.querySelectorAll('.ss-share-dropdown, .ss-three-dot-menu').forEach(m => m.style.display = 'none');
+                                dd.style.display = isOpen ? 'none' : 'block';
+                            });
+                        });
+
+                        // Copy link
+                        document.querySelectorAll('.ss-share-copy-btn').forEach(btn => {
+                            btn.addEventListener('click', async () => {
+                                const url = window.location.href;
+                                try {
+                                    await navigator.clipboard.writeText(url);
+                                    showToast('Link copied!');
+                                } catch(e) {
+                                    showToast('Could not copy link');
+                                }
+                                document.querySelectorAll('.ss-share-dropdown').forEach(m => m.style.display = 'none');
+                            });
+                        });
+
+                        // Share to forum
+                        document.querySelectorAll('.ss-share-forum-btn').forEach(btn => {
+                            btn.addEventListener('click', () => {
+                                const title = <?php echo json_encode($post['title']); ?>;
+                                const url = window.location.href;
+                                window.location.href = 'forum.php?share_title=' + encodeURIComponent('Shared: ' + title) + '&share_url=' + encodeURIComponent(url);
+                            });
+                        });
+
+                        // Three-dot menu toggle
+                        document.querySelectorAll('.ss-three-dot-btn').forEach(btn => {
+                            btn.addEventListener('click', (e) => {
+                                e.stopPropagation();
+                                const menu = btn.nextElementSibling;
+                                const isOpen = menu.style.display !== 'none';
+                                document.querySelectorAll('.ss-share-dropdown, .ss-three-dot-menu').forEach(m => m.style.display = 'none');
+                                menu.style.display = isOpen ? 'none' : 'block';
+                            });
+                        });
+
+                        // Report trigger opens modal
+                        document.querySelectorAll('.ss-report-trigger').forEach(btn => {
+                            btn.addEventListener('click', () => {
+                                const contentType = btn.dataset.contentType;
+                                const contentId = btn.dataset.contentId;
+                                document.querySelectorAll('.ss-three-dot-menu').forEach(m => m.style.display = 'none');
+                                openReportModal(contentType, contentId);
+                            });
+                        });
+
+                        // Close menus/pickers on outside click
+                        document.addEventListener('click', () => {
+                            reactionWrapper?.classList.remove('is-open');
+                            reactionTrigger?.setAttribute('aria-expanded', 'false');
+                            document.querySelectorAll('.ss-share-dropdown, .ss-three-dot-menu').forEach(m => m.style.display = 'none');
+                        });
+
+                        // Escape closes reaction popup
+                        document.addEventListener('keydown', (e) => {
+                            if (e.key !== 'Escape') return;
+                            reactionWrapper?.classList.remove('is-open');
+                            reactionTrigger?.setAttribute('aria-expanded', 'false');
+                        });
+
+                        // Toast helper
+                        function showToast(msg) {
+                            let toast = document.querySelector('.ss-toast');
+                            if (!toast) {
+                                toast = document.createElement('div');
+                                toast.className = 'ss-toast';
+                                toast.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--bg-card);color:var(--text-primary);border:1px solid var(--border-soft);box-shadow:var(--shadow-md);padding:10px 20px;border-radius:10px;font-weight:700;font-size:14px;z-index:9999;opacity:0;transition:opacity 0.2s;pointer-events:none;';
+                                document.body.appendChild(toast);
+                            }
+                            toast.textContent = msg;
+                            toast.style.opacity = '1';
+                            clearTimeout(showToast._t);
+                            showToast._t = setTimeout(() => { toast.style.opacity = '0'; }, 1800);
+                        }
                     });
                 </script>
             </div>
         </main>
     </div>
+    <?php include 'includes/report_modal.php'; ?>
 </body>
 </html>

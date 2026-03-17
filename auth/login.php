@@ -125,20 +125,21 @@ $page_title = "Welcome Back";
     <link rel="stylesheet" href="../assets/css/styles.css">
     <style>
         :root {
-            --primary: #14b8a6;
-            --primary-dark: #0e9486;
-            --text: #0c1b33;
-            --muted: #5a6b8a;
-            --bg: #f8fbff;
+            /* Map auth page tokens to the premium dark palette */
+            --primary: var(--accent-primary);
+            --primary-dark: rgba(57, 255, 20, 0.72);
+            --text: var(--text-primary);
+            --muted: var(--text-muted);
+            --bg: var(--bg-primary);
         }
         * { box-sizing: border-box; }
         body {
             margin: 0;
             font-family: 'Manrope', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: radial-gradient(circle at 20% 30%, rgba(45, 206, 180, 0.22), transparent 35%),
-                        radial-gradient(circle at 80% 40%, rgba(126, 111, 255, 0.18), transparent 38%),
-                        radial-gradient(circle at 60% 80%, rgba(255, 178, 125, 0.18), transparent 40%),
-                        var(--bg);
+            background:
+                        radial-gradient(700px 360px at 18% 10%, rgba(57, 255, 20, 0.06), rgba(57, 255, 20, 0.0) 60%),
+                        radial-gradient(720px 420px at 82% 18%, rgba(240, 247, 244, 0.04), rgba(240, 247, 244, 0.0) 64%),
+                        linear-gradient(180deg, #0A1912 0%, #07110D 55%, #06100C 100%);
             color: var(--text);
             min-height: 100vh;
         }
@@ -156,9 +157,10 @@ $page_title = "Welcome Back";
             right: 0;
             width: 100%;
             height: 92px;
-            background: rgba(248, 251, 255, 0.9);
-            backdrop-filter: blur(12px);
+            background: var(--shell-bg);
+            backdrop-filter: none;
             z-index: 50;
+            border-bottom: 1px solid var(--shell-border);
         }
 
         .header-inner {
@@ -177,12 +179,12 @@ $page_title = "Welcome Back";
             gap: 12px;
             font-weight: 700;
             font-size: 20px;
-            color: var(--text, #0c1b33);
+            color: var(--shell-text);
             text-decoration: none;
         }
         nav { display: flex; align-items: center; gap: 30px; }
-        nav a { color: var(--muted, #5a6b8a); text-decoration: none; font-weight: 600; font-size: 15px; transition: color 0.2s; }
-        nav a:hover { color: var(--text, #0c1b33); }
+        nav a { color: var(--shell-text-muted); text-decoration: none; font-weight: 600; font-size: 15px; transition: color 0.2s; }
+        nav a:hover { color: var(--shell-text); }
 
         .nav-actions { display: flex; align-items: center; gap: 12px; }
         .header-btn {
@@ -199,11 +201,11 @@ $page_title = "Welcome Back";
             justify-content: center;
             white-space: nowrap;
         }
-        .header-btn-ghost { background: transparent; color: var(--text, #0c1b33); }
+        .header-btn-ghost { background: transparent; color: rgba(254, 250, 224, 0.92); }
         .header-btn-primary {
-            background: linear-gradient(135deg, var(--primary, #14b8a6), #3ad0be);
-            color: white;
-            box-shadow: 0 12px 30px rgba(20, 184, 166, 0.35);
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+            color: #071009;
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.28);
         }
         .header-btn:hover { transform: translateY(-2px); }
         .auth-container {
@@ -214,11 +216,11 @@ $page_title = "Welcome Back";
             padding: 40px 0;
         }
         .auth-card {
-            background: rgba(255, 255, 255, 0.95);
-            border: 1px solid rgba(12, 27, 51, 0.05);
+            background: var(--bg-card);
+            border: 1px solid var(--border-soft);
             border-radius: 24px;
             padding: 40px;
-            box-shadow: 0 18px 40px rgba(12, 27, 51, 0.08);
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
             width: 100%;
             max-width: 480px;
         }
@@ -230,10 +232,10 @@ $page_title = "Welcome Back";
             font-size: 32px;
             margin: 0 0 8px;
             font-weight: 800;
-            color: var(--text);
+            color: var(--text-primary);
         }
         .auth-header p {
-            color: var(--muted);
+            color: var(--text-muted);
             margin: 0;
             font-size: 16px;
         }
@@ -251,16 +253,17 @@ $page_title = "Welcome Back";
             text-align: center;
         }
         .btn-primary {
-            background: linear-gradient(135deg, var(--primary), #3ad0be);
-            color: white;
-            box-shadow: 0 12px 30px rgba(20, 184, 166, 0.35);
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+            color: #071009;
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.28);
         }
         .btn-primary:hover { transform: translateY(-2px); }
         .text-link {
-            color: var(--primary-dark);
+            color: var(--text-secondary);
             text-decoration: none;
             font-weight: 600;
         }
+        .text-link:hover { color: var(--accent-primary); }
         .text-link:hover { text-decoration: underline; }
 
         /* Match the exact role-card UI used on registration.php */
@@ -272,8 +275,8 @@ $page_title = "Welcome Back";
         }
 
         .role-card {
-            background: var(--bg-card, #F8F9F7);
-            border: 2px solid var(--border-soft, #D8E2DD);
+            background: rgba(16, 27, 21, 0.72);
+            border: 2px solid rgba(240, 247, 244, 0.14);
             border-radius: 16px;
             padding: 16px;
             cursor: pointer;
@@ -284,15 +287,15 @@ $page_title = "Welcome Back";
 
         .role-card.active,
         .role-card:hover {
-            border-color: var(--accent-primary, #7FAFA3);
-            box-shadow: var(--shadow-sm, 0 6px 16px rgba(12, 27, 51, 0.08));
+            border-color: rgba(57, 255, 20, 0.45);
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.26);
         }
 
         .role-icon {
             width: 50px;
             height: 50px;
             margin: 0 auto 8px;
-            background: linear-gradient(135deg, var(--accent-primary, #7FAFA3), var(--accent-soft, #9FBFB6));
+            background: rgba(57, 255, 20, 0.10);
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -308,11 +311,11 @@ $page_title = "Welcome Back";
         .role-icon svg {
             width: 28px;
             height: 28px;
-            fill: var(--white, #F8F9F7);
+            fill: rgba(57, 255, 20, 0.92);
         }
 
-        .role-title { font-weight: 700; color: var(--text); margin-bottom: 4px; }
-        .role-description { color: var(--muted); font-size: 0.9rem; }
+        .role-title { font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+        .role-description { color: var(--text-muted); font-size: 0.9rem; }
 
         @media (max-width: 768px) {
             header { height: 92px; }
@@ -330,7 +333,7 @@ $page_title = "Welcome Back";
         <header>
             <div class="header-inner">
                 <a class="brand" href="<?php echo is_logged_in() ? '../dashboard/index.php' : '../index.php'; ?>">
-                    <img src="../images/logo.png" alt="Safe Space" style="width: 40px; height: 40px; border-radius: 12px;">
+                    <img src="../images/logo.png" alt="Safe Space" style="width: 40px; height: 40px; border-radius: 12px; object-fit: cover; object-position: center;">
                     Safe Space
                 </a>
                 <nav>

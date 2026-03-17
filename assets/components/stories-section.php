@@ -136,7 +136,7 @@
     left: 0;
     right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, #14b8a6, transparent);
+    background: linear-gradient(90deg, transparent, #606C38, transparent);
 }
 
 .stories-container {
@@ -155,10 +155,10 @@
     font-family: 'Manrope', sans-serif;
     font-size: 48px;
     font-weight: 800;
-    color: #0f172a;
+    color: #283618;
     margin: 0 0 16px 0;
     line-height: 1.2;
-    background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+    background: linear-gradient(135deg, #283618 0%, #606C38 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -168,7 +168,7 @@
     font-family: 'Manrope', sans-serif;
     font-size: 18px;
     font-weight: 500;
-    color: #64748b;
+    color: rgba(40, 54, 24, 0.75);
     margin: 0;
     line-height: 1.6;
 }
@@ -183,12 +183,12 @@
 
 /* Story Card */
 .story-card {
-    background: #ffffff;
+    background: #FFFDF5;
     border-radius: 20px;
     padding: 32px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 10px 30px rgba(40, 54, 24, 0.06);
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    border: 1px solid #e2e8f0;
+    border: 1px solid rgba(96, 108, 56, 0.20);
     position: relative;
     overflow: hidden;
 }
@@ -200,7 +200,7 @@
     left: 0;
     right: 0;
     height: 4px;
-    background: linear-gradient(90deg, #14b8a6, #7b5dff);
+    background: linear-gradient(90deg, #606C38, #283618);
     transform: scaleX(0);
     transform-origin: left;
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -208,8 +208,8 @@
 
 .story-card:hover {
     transform: translateY(-8px);
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
-    border-color: #14b8a6;
+    box-shadow: 0 20px 40px rgba(40, 54, 24, 0.10);
+    border-color: #606C38;
 }
 
 .story-card:hover::before {
@@ -235,7 +235,7 @@
     font-family: 'Manrope', sans-serif;
     font-size: 16px;
     font-weight: 400;
-    color: #475569;
+    color: rgba(40, 54, 24, 0.75);
     line-height: 1.8;
     margin: 0 0 24px 0;
     position: relative;
@@ -248,7 +248,7 @@
     left: -8px;
     font-size: 48px;
     font-weight: 700;
-    color: #14b8a6;
+    color: #606C38;
     opacity: 0.2;
     font-family: Georgia, serif;
 }
@@ -259,14 +259,14 @@
     align-items: center;
     gap: 12px;
     padding-top: 20px;
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid rgba(96, 108, 56, 0.20);
 }
 
 .author-name {
     font-family: 'Manrope', sans-serif;
     font-size: 14px;
     font-weight: 600;
-    color: #64748b;
+    color: rgba(40, 54, 24, 0.75);
     font-style: italic;
 }
 

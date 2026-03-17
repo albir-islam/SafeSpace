@@ -1,4 +1,5 @@
 <?php
+// updated by shuvo (start)
 require_once '../config/config.php';
 
 if (!is_logged_in()) {
@@ -7,22 +8,43 @@ if (!is_logged_in()) {
 
 check_session_timeout();
 
+$flash = get_flash_message();
+
 $user_id = get_user_id();
 $is_professional_user = function_exists('is_professional') && is_professional();
 $db = Database::getInstance();
 $conn = $db->getConnection();
 $post_id = (int)($_GET['post_id'] ?? 0);
 
-// Get post details
-$post_stmt = $conn->prepare("
-    SELECT fp.post_id, fp.title, fp.category, fp.content, fp.created_at, 
-           fp.view_count, fp.user_id, u.username, u.is_anonymous, u.user_type,
-           p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
-    FROM forum_posts fp
-    JOIN users u ON fp.user_id = u.user_id
-    LEFT JOIN professionals p ON p.user_id = u.user_id
-    WHERE fp.post_id = ? AND fp.status = 'published'
-");
+// Check if unique_user_id column exists (for backward compatibility)
+$columns = ss_db_columns($conn, 'users');
+$has_unique_user_id = isset($columns['unique_user_id']);
+
+// Get post details - with or without unique_user_id depending on schema
+if ($has_unique_user_id) {
+    $post_stmt = $conn->prepare("
+        SELECT fp.post_id, fp.title, fp.category, fp.content, fp.created_at, 
+               fp.view_count, fp.user_id, u.username, u.unique_user_id, u.full_name AS user_full_name, u.is_anonymous, u.user_type,
+               p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
+        FROM forum_posts fp
+        JOIN users u ON fp.user_id = u.user_id
+        LEFT JOIN professionals p ON p.user_id = u.user_id
+        WHERE fp.post_id = ? AND fp.status = 'published'
+    ");
+} else {
+    $post_stmt = $conn->prepare("
+        SELECT fp.post_id, fp.title, fp.category, fp.content, fp.created_at, 
+               fp.view_count, fp.user_id, u.username, u.full_name AS user_full_name, u.is_anonymous, u.user_type,
+               p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
+        FROM forum_posts fp
+        JOIN users u ON fp.user_id = u.user_id
+        LEFT JOIN professionals p ON p.user_id = u.user_id
+        WHERE fp.post_id = ? AND fp.status = 'published'
+    ");
+}
+if (!$post_stmt) {
+    die('Database error: Could not prepare post query.');
+}
 $post_stmt->bind_param("i", $post_id);
 $post_stmt->execute();
 $post_result = $post_stmt->get_result();
@@ -157,10 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_reply'])) {
 
         // Gamification disabled for professionals
         if (!$is_professional_user && $reply_status === 'published') {
-            $points_stmt = $conn->prepare("UPDATE user_points SET total_points = total_points + 10 WHERE user_id = ?");
-            $points_stmt->bind_param("i", $user_id);
-            $points_stmt->execute();
-            $points_stmt->close();
+            ss_points_add((int)$user_id, 10);
         }
 
         // Update reply count only for published replies
@@ -174,16 +193,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['add_reply'])) {
 }
 
 // Get replies
-$replies_stmt = $conn->prepare("
-    SELECT fr.reply_id, fr.user_id, fr.content, fr.created_at, fr.helpful_count,
-           u.username, u.is_anonymous, u.user_type,
-           p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
-    FROM forum_replies fr
-    JOIN users u ON fr.user_id = u.user_id
-    LEFT JOIN professionals p ON p.user_id = u.user_id
-    WHERE fr.post_id = ? AND fr.status = 'published'
-    ORDER BY (u.user_type = 'professional') DESC, fr.created_at ASC
-");
+// With or without unique_user_id depending on schema
+if ($has_unique_user_id) {
+    $replies_stmt = $conn->prepare("
+        SELECT fr.reply_id, fr.user_id, fr.content, fr.created_at, fr.helpful_count,
+            u.username, u.unique_user_id, u.full_name AS user_full_name, u.is_anonymous, u.user_type,
+               p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
+        FROM forum_replies fr
+        JOIN users u ON fr.user_id = u.user_id
+        LEFT JOIN professionals p ON p.user_id = u.user_id
+        WHERE fr.post_id = ? AND fr.status = 'published'
+        ORDER BY (u.user_type = 'professional') DESC, fr.created_at ASC
+    ");
+} else {
+    $replies_stmt = $conn->prepare("
+        SELECT fr.reply_id, fr.user_id, fr.content, fr.created_at, fr.helpful_count,
+            u.username, u.full_name AS user_full_name, u.is_anonymous, u.user_type,
+               p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
+        FROM forum_replies fr
+        JOIN users u ON fr.user_id = u.user_id
+        LEFT JOIN professionals p ON p.user_id = u.user_id
+        WHERE fr.post_id = ? AND fr.status = 'published'
+        ORDER BY (u.user_type = 'professional') DESC, fr.created_at ASC
+    ");
+}
+if (!$replies_stmt) {
+    die('Database error: Could not prepare replies query.');
+}
 $replies_stmt->bind_param("i", $post_id);
 $replies_stmt->execute();
 $replies_result = $replies_stmt->get_result();
@@ -201,16 +237,30 @@ if ($has_comment_replies && count($replies) > 0) {
     $reply_ids = array_values(array_filter($reply_ids, static fn($v) => $v > 0));
     if (count($reply_ids) > 0) {
         $id_list = implode(',', $reply_ids);
-        $child_sql = "
-            SELECT cr.comment_reply_id, cr.parent_reply_id, cr.user_id, cr.content, cr.created_at,
-                   u.username, u.is_anonymous, u.user_type,
-                   p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
-            FROM forum_comment_replies cr
-            JOIN users u ON cr.user_id = u.user_id
-            LEFT JOIN professionals p ON p.user_id = u.user_id
-            WHERE cr.status = 'published' AND cr.parent_reply_id IN ($id_list)
-            ORDER BY cr.created_at ASC
-        ";
+        // Build nested replies query with or without unique_user_id
+        if ($has_unique_user_id) {
+            $child_sql = "
+                SELECT cr.comment_reply_id, cr.parent_reply_id, cr.user_id, cr.content, cr.created_at,
+                       u.username, u.unique_user_id, u.full_name AS user_full_name, u.is_anonymous, u.user_type,
+                       p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
+                FROM forum_comment_replies cr
+                JOIN users u ON cr.user_id = u.user_id
+                LEFT JOIN professionals p ON p.user_id = u.user_id
+                WHERE cr.status = 'published' AND cr.parent_reply_id IN ($id_list)
+                ORDER BY cr.created_at ASC
+            ";
+        } else {
+            $child_sql = "
+                SELECT cr.comment_reply_id, cr.parent_reply_id, cr.user_id, cr.content, cr.created_at,
+                       u.username, u.full_name AS user_full_name, u.is_anonymous, u.user_type,
+                       p.full_name AS professional_full_name, p.specialization AS professional_specialization, p.verification_status AS professional_verification_status
+                FROM forum_comment_replies cr
+                JOIN users u ON cr.user_id = u.user_id
+                LEFT JOIN professionals p ON p.user_id = u.user_id
+                WHERE cr.status = 'published' AND cr.parent_reply_id IN ($id_list)
+                ORDER BY cr.created_at ASC
+            ";
+        }
         $child_res = @$conn->query($child_sql);
         if ($child_res) {
             while ($row = $child_res->fetch_assoc()) {
@@ -555,10 +605,10 @@ $total_reactions = array_sum($reaction_counts);
             display: flex;
             gap: 0.25rem;
             padding: 0.5rem 0.6rem;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: 999px;
-            box-shadow: 0 12px 30px rgba(12, 27, 51, 0.15);
-            border: 1px solid var(--border-soft, #D8E2DD);
+            box-shadow: var(--shadow-md);
+            border: 1px solid var(--border-soft);
             opacity: 0;
             pointer-events: none;
             transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -643,6 +693,11 @@ $total_reactions = array_sum($reaction_counts);
 </head>
 <body>
     <div class="forum-view-container">
+        <?php if ($flash): ?>
+            <div class="alert <?php echo htmlspecialchars($flash['type']); ?>" style="margin-bottom: 14px;">
+                <?php echo htmlspecialchars($flash['message']); ?>
+            </div>
+        <?php endif; ?>
         <!-- Post Header -->
         <div class="post-header">
             <div style="display: inline-block; background: rgba(107, 155, 209, 0.15); color: var(--primary-color); 
@@ -654,15 +709,23 @@ $total_reactions = array_sum($reaction_counts);
             </h1>
             <?php
                 $is_post_professional = (($post['user_type'] ?? '') === 'professional');
-                $post_author = $is_post_professional
-                    ? (!empty($post['professional_full_name']) ? $post['professional_full_name'] : $post['username'])
-                    : (!empty($post['is_anonymous']) ? get_anonymous_display_name($post['user_id']) : $post['username']);
+                // Start of updated code:
+                $post_author = ss_signup_display_name(
+                    $post['user_full_name'] ?? null,
+                    (int)($post['user_id'] ?? 0),
+                    !empty($post['is_anonymous']),
+                    $is_post_professional ? ($post['professional_full_name'] ?? null) : null
+                );
+                // End of updated code.
                 $post_author_label = $is_post_professional
                     ? professional_authority_label(($post['professional_specialization'] ?? ''), ($post['professional_verification_status'] ?? ''))
                     : '';
             ?>
             <div class="post-header-meta">
                 <span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 4px; vertical-align: middle;"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg><?php echo htmlspecialchars($post_author); ?></span>
+                <?php if (!empty($post['unique_user_id'])): ?>
+                    <span style="font-size: 11px; color: var(--text-secondary); font-family: 'Courier New', monospace; letter-spacing: 0.5px;"><?php echo htmlspecialchars($post['unique_user_id']); ?></span>
+                <?php endif; ?>
                 <?php if ($is_post_professional && $post_author_label !== ''): ?>
                     <span class="post-date-chip"><?php echo htmlspecialchars($post_author_label); ?></span>
                 <?php endif; ?>
@@ -683,7 +746,7 @@ $total_reactions = array_sum($reaction_counts);
                     <button type="button" class="reaction-trigger" id="reactionTrigger" aria-haspopup="true" aria-expanded="false">
                         <img id="activeReactionIcon" src="<?php echo htmlspecialchars($reaction_assets[$user_reaction ?? 'like']); ?>" alt="Current reaction">
                         <span id="activeReactionLabel" style="font-weight: 700; color: var(--text-primary);">
-                            <?php echo $user_reaction ? ucfirst($user_reaction) : 'Like'; ?>
+                            <?php echo $user_reaction ? ucfirst($user_reaction) : 'React'; ?>
                         </span>
                     </button>
                     <div class="reaction-popup" id="reactionPopup" role="menu" aria-label="Choose a reaction">
@@ -696,6 +759,15 @@ $total_reactions = array_sum($reaction_counts);
                 </div>
                 <button class="action-chip" type="button" data-scroll-target="#replyFormSection"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Comment</button>
                 <button class="action-chip" type="button" id="sharePostButton">↗ Share</button>
+                <div class="ss-three-dot-wrap" style="position:relative;display:inline-block;">
+                    <button class="action-chip ss-three-dot-btn" type="button" aria-label="More options" style="letter-spacing:2px;">&#x2026;</button>
+                    <div class="ss-three-dot-menu" style="display:none;position:absolute;bottom:calc(100% + 6px);right:0;background:var(--bg-card);border:1px solid var(--border-soft);border-radius:10px;box-shadow:var(--shadow-md);min-width:140px;z-index:50;padding:6px 0;">
+                        <button class="ss-three-dot-opt" type="button" id="toggleReportPost" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);">
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                            Report
+                        </button>
+                    </div>
+                </div>
             </div>
             <div class="post-actions-meta">
                 <span class="reaction-count-chip" id="reactionCountChip">
@@ -703,6 +775,38 @@ $total_reactions = array_sum($reaction_counts);
                     <span><strong id="reactionTotal"><?php echo $total_reactions; ?></strong> reactions</span>
                 </span>
                 <span class="post-date-chip">Posted <?php echo date('M j, Y', strtotime($post['created_at'])); ?></span>
+            </div>
+        </div>
+
+        <div id="reportPostBox" style="display:none; margin-bottom: 1.25rem;" aria-label="Report post">
+            <div class="post-header" style="padding: 1.25rem;">
+                <div style="font-weight: 900; margin-bottom: 6px;">Report this post</div>
+                <div style="color: var(--text-secondary); margin-bottom: 10px;">
+                    Reporting helps our moderators keep the community safe. Your report is private and the author won’t be notified immediately.
+                </div>
+                <form method="POST" action="report_handler.php" style="margin:0;">
+                    <input type="hidden" name="content_type" value="forum_post">
+                    <input type="hidden" name="content_id" value="<?php echo (int)$post_id; ?>">
+                    <input type="hidden" name="return_url" value="<?php echo htmlspecialchars('forum_view.php?post_id=' . (int)$post_id); ?>">
+
+                    <div style="display:flex; gap: 10px; flex-wrap: wrap; align-items: start;">
+                        <select class="form-input" name="category" required style="max-width: 360px;">
+                            <option value="" disabled selected>Choose a reason…</option>
+                            <option value="spam_misleading">Spam or misleading content</option>
+                            <option value="hate_harassment">Hate speech or harassment</option>
+                            <option value="misinformation">Misinformation or false advice</option>
+                            <option value="self_harm">Self-harm encouragement or harmful guidance</option>
+                            <option value="sexual_inappropriate">Sexual or inappropriate content</option>
+                            <option value="violent_abusive">Violent or abusive content</option>
+                            <option value="privacy_violation">Privacy violation (sharing personal info)</option>
+                            <option value="other">Other (requires explanation)</option>
+                        </select>
+                        <button class="btn btn-secondary" type="submit">Submit Report</button>
+                    </div>
+
+                    <textarea class="form-input" name="other_explanation" rows="2" placeholder="If you chose Other, briefly explain (required)" style="margin-top: 10px; display:none;" data-other-explanation></textarea>
+                    <textarea class="form-input" name="additional_context" rows="2" placeholder="Additional context (optional)" style="margin-top: 10px;"></textarea>
+                </form>
             </div>
         </div>
 
@@ -714,9 +818,14 @@ $total_reactions = array_sum($reaction_counts);
                 <?php foreach ($replies as $reply): ?>
                     <?php
                         $is_reply_professional = (($reply['user_type'] ?? '') === 'professional');
-                        $reply_author = $is_reply_professional
-                            ? (!empty($reply['professional_full_name']) ? $reply['professional_full_name'] : $reply['username'])
-                            : (!empty($reply['is_anonymous']) ? get_anonymous_display_name($reply['user_id']) : $reply['username']);
+                        // Start of updated code:
+                        $reply_author = ss_signup_display_name(
+                            $reply['user_full_name'] ?? null,
+                            (int)($reply['user_id'] ?? 0),
+                            !empty($reply['is_anonymous']),
+                            $is_reply_professional ? ($reply['professional_full_name'] ?? null) : null
+                        );
+                        // End of updated code.
                         $reply_author_label = $is_reply_professional
                             ? professional_authority_label(($reply['professional_specialization'] ?? ''), ($reply['professional_verification_status'] ?? ''))
                             : '';
@@ -729,6 +838,9 @@ $total_reactions = array_sum($reaction_counts);
                     <div class="reply-item" id="comment-<?php echo (int)$parent_reply_id; ?>">
                         <div class="reply-meta">
                             <span class="reply-author"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 4px; vertical-align: middle;"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg><?php echo htmlspecialchars($reply_author); ?></span>
+                            <?php if (!empty($reply['unique_user_id'])): ?>
+                                <span style="font-size: 11px; color: var(--text-secondary); font-family: 'Courier New', monospace; letter-spacing: 0.5px;"><?php echo htmlspecialchars($reply['unique_user_id']); ?></span>
+                            <?php endif; ?>
                             <?php if ($is_reply_professional && $reply_author_label !== ''): ?>
                                 <span class="post-date-chip"><?php echo htmlspecialchars($reply_author_label); ?></span>
                             <?php endif; ?>
@@ -763,9 +875,14 @@ $total_reactions = array_sum($reaction_counts);
                                 <?php foreach ($child_replies as $child): ?>
                                     <?php
                                         $is_child_professional = (($child['user_type'] ?? '') === 'professional');
-                                        $child_author = $is_child_professional
-                                            ? (!empty($child['professional_full_name']) ? $child['professional_full_name'] : $child['username'])
-                                            : (!empty($child['is_anonymous']) ? get_anonymous_display_name($child['user_id']) : $child['username']);
+                                        // Start of updated code:
+                                        $child_author = ss_signup_display_name(
+                                            $child['user_full_name'] ?? null,
+                                            (int)($child['user_id'] ?? 0),
+                                            !empty($child['is_anonymous']),
+                                            $is_child_professional ? ($child['professional_full_name'] ?? null) : null
+                                        );
+                                        // End of updated code.
                                         $child_author_label = $is_child_professional
                                             ? professional_authority_label(($child['professional_specialization'] ?? ''), ($child['professional_verification_status'] ?? ''))
                                             : '';
@@ -773,6 +890,9 @@ $total_reactions = array_sum($reaction_counts);
                                     <div class="nested-reply-item">
                                         <div class="nested-reply-meta">
                                             <span class="nested-reply-author"><?php echo htmlspecialchars($child_author); ?></span>
+                                            <?php if (!empty($child['unique_user_id'])): ?>
+                                                <span style="font-size: 10px; color: var(--text-secondary); font-family: 'Courier New', monospace; letter-spacing: 0.5px;"><?php echo htmlspecialchars($child['unique_user_id']); ?></span>
+                                            <?php endif; ?>
                                             <span>
                                                 <?php if ($is_child_professional && $child_author_label !== ''): ?>
                                                     <span class="post-date-chip"><?php echo htmlspecialchars($child_author_label); ?></span>
@@ -831,6 +951,8 @@ $total_reactions = array_sum($reaction_counts);
             const activeReactionLabel = document.getElementById('activeReactionLabel');
             const reactionTotalEl = document.getElementById('reactionTotal');
             const sharePostButton = document.getElementById('sharePostButton');
+            const toggleReportPost = document.getElementById('toggleReportPost');
+            const reportPostBox = document.getElementById('reportPostBox');
             const scrollButtons = document.querySelectorAll('[data-scroll-target]');
 
             const reactionAssets = <?php echo json_encode($reaction_assets); ?>;
@@ -915,6 +1037,16 @@ $total_reactions = array_sum($reaction_counts);
                     userReaction = result.reaction || reactionType;
                     reactionTotalEl.textContent = result.total_reactions ?? getTotalReactions();
                     setActiveReaction(userReaction);
+
+                    // If this page is opened inside the forum list modal (iframe), sync the list card UI.
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({
+                            type: 'ssForumReactionUpdated',
+                            postId: postId,
+                            reaction: userReaction,
+                            total_reactions: result.total_reactions ?? getTotalReactions(),
+                        }, '*');
+                    }
                 } catch (error) {
                     console.error(error);
                     alert('Unable to save your reaction right now. Please try again.');
@@ -939,7 +1071,7 @@ $total_reactions = array_sum($reaction_counts);
                 const link = window.location.href;
                 try {
                     await navigator.clipboard.writeText(link);
-                    sharePostButton.textContent = 'Link copied!';
+                    sharePostButton.textContent = '✓ Copied!';
                     setTimeout(() => {
                         sharePostButton.textContent = '↗ Share';
                     }, 1500);
@@ -948,6 +1080,42 @@ $total_reactions = array_sum($reaction_counts);
                     window.prompt('Copy this link', link);
                 }
             });
+
+            // Three-dot menu toggle
+            document.querySelectorAll('.ss-three-dot-btn').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const wrap = btn.closest('.ss-three-dot-wrap');
+                    const menu = wrap?.querySelector('.ss-three-dot-menu');
+                    if (!menu) return;
+                    document.querySelectorAll('.ss-three-dot-menu').forEach(m => { if (m !== menu) m.style.display = 'none'; });
+                    menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+                });
+            });
+            document.addEventListener('click', () => {
+                document.querySelectorAll('.ss-three-dot-menu').forEach(m => m.style.display = 'none');
+            });
+
+            toggleReportPost?.addEventListener('click', () => {
+                if (!reportPostBox) return;
+                reportPostBox.style.display = (reportPostBox.style.display === 'none' || reportPostBox.style.display === '') ? 'block' : 'none';
+                reportPostBox.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            });
+
+            // Handle "Other" requirement (show/hide + required)
+            if (reportPostBox) {
+                const sel = reportPostBox.querySelector('select[name="category"]');
+                const otherBox = reportPostBox.querySelector('[data-other-explanation]');
+                const syncOther = () => {
+                    if (!sel || !otherBox) return;
+                    const isOther = sel.value === 'other';
+                    otherBox.style.display = isOther ? 'block' : 'none';
+                    otherBox.required = isOther;
+                    if (!isOther) otherBox.value = '';
+                };
+                sel?.addEventListener('change', syncOther);
+                syncOther();
+            }
 
             // Updated by Shuvo - START
             // Toggle nested reply forms per comment
@@ -988,5 +1156,9 @@ $total_reactions = array_sum($reaction_counts);
             // Updated by Shuvo - END
         });
     </script>
+
+<?php
+// updated by shuvo (end)
+?>
 </body>
 </html>

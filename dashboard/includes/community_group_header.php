@@ -21,7 +21,7 @@ $joinHref = 'community_about.php?community_id=' . (int)$community_id . '#members
                     <h1 class="group-title"><?php echo htmlspecialchars($communityName); ?></h1>
                     <div class="group-meta">
                         <?php echo htmlspecialchars($focus); ?>
-                        &middot; <?php echo (int)$member_count; ?> members
+                        &middot; <a href="community_members.php?community_id=<?php echo (int)$community_id; ?>" style="color:inherit;text-decoration:underline dotted;"><?php echo (int)$member_count; ?> members</a>
                         &middot; <?php echo (int)$post_count; ?> posts
                         <?php if ($sensitivity !== ''): ?>
                             &middot; Sensitivity: <?php echo htmlspecialchars($sensitivity); ?>
@@ -51,6 +51,7 @@ $joinHref = 'community_about.php?community_id=' . (int)$community_id . '#members
     <div class="category-filters">
         <a class="category-btn <?php echo ($activeTab === 'about') ? 'active' : ''; ?>" href="community_about.php?community_id=<?php echo (int)$community_id; ?>">About</a>
         <a class="category-btn <?php echo ($activeTab === 'discussion') ? 'active' : ''; ?>" href="community_view.php?community_id=<?php echo (int)$community_id; ?>">Discussion</a>
+        <a class="category-btn <?php echo ($activeTab === 'members') ? 'active' : ''; ?>" href="community_members.php?community_id=<?php echo (int)$community_id; ?>">Members</a>
         <?php if ($can_manage): ?>
             <a class="category-btn <?php echo ($activeTab === 'manage') ? 'active' : ''; ?>" href="community_creator_dashboard.php?community_id=<?php echo (int)$community_id; ?>">Manage Community</a>
         <?php endif; ?>

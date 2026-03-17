@@ -97,54 +97,24 @@ $page_title = "Admin Login";
     <title><?php echo $page_title; ?> | Safe Space</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
     <style>
-        /* Admin-specific styling aligned to new theme */
-        body {
-            background:
-                radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.18), transparent 34%),
-                radial-gradient(circle at 80% 18%, rgba(123, 93, 255, 0.16), transparent 36%),
-                radial-gradient(circle at 60% 72%, rgba(58, 199, 255, 0.16), transparent 38%),
-                var(--light-bg);
-            position: relative;
-        }
-        body::before {
-            content: '';
-            position: fixed;
-            inset: 0;
-            background: rgba(255, 255, 255, 0.5);
-            backdrop-filter: blur(8px);
-            z-index: -1;
-        }
-        
-        .auth-card::before {
-            background: linear-gradient(90deg, var(--primary-color), var(--secondary-color), var(--accent-color));
-        }
-        
-        .logo {
-            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-        }
-        
-        .logo-text {
-            background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-        
+        /* Keep admin login consistent with the site's dark auth theme.
+           Only add small admin-specific accents using existing tokens. */
         .admin-badge {
             display: inline-block;
             padding: 6px 16px;
-            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-            color: white;
+            background: var(--accent-soft);
+            color: var(--text-primary);
+            border: 1px solid var(--border-soft);
             border-radius: 20px;
             font-size: 0.85rem;
             font-weight: 600;
             margin-bottom: 1rem;
-            box-shadow: 0 4px 12px rgba(20, 184, 166, 0.25);
+            box-shadow: var(--shadow-sm);
         }
         
         .admin-warning {
-            background: rgba(20, 184, 166, 0.08);
-            border: 1px solid rgba(20, 184, 166, 0.25);
+            background: rgba(57, 255, 20, 0.08);
+            border: 1px solid rgba(57, 255, 20, 0.18);
             border-radius: 12px;
             padding: 12px;
             margin-bottom: 1.5rem;
@@ -156,12 +126,12 @@ $page_title = "Admin Login";
         }
         
         .btn-admin {
-            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-            color: white;
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+            color: var(--bg-page);
         }
         
         .btn-admin:hover {
-            background: linear-gradient(135deg, var(--primary-dark), var(--secondary-color));
+            filter: brightness(0.95);
         }
     </style>
 </head>
@@ -170,7 +140,7 @@ $page_title = "Admin Login";
         <div class="auth-card">
             <!-- Logo Section -->
             <div class="logo-section">
-                <img src="../images/logo.png" alt="Safe Space Logo" style="width: 80px; height: 80px; margin: 0 auto 1rem; display: block;">
+                <img src="../images/logo.png" alt="Safe Space Logo" style="width: 80px; height: 80px; margin: 0 auto 1rem; display: block; border-radius: 18px; object-fit: cover; object-position: center;">
                 <div class="admin-badge"><svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1l9 4v6c0 5.55-3.84 10.74-9 12-5.16-1.26-9-6.45-9-12V5l9-4z"/></svg> ADMIN PORTAL</div>
                 <h1 class="logo-text">Safe Space</h1>
                 <p class="logo-tagline">Administrative Access</p>

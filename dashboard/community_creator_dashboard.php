@@ -369,7 +369,9 @@ $stmt->close();
                                         <div class="row">
                                             <div>
                                                 <div style="font-weight: 900;">
-                                                    <?php echo htmlspecialchars(($r['full_name'] ?: $r['username']) ?? 'User'); ?>
+                                                    <!-- Start of updated code: -->
+                                                    <?php echo htmlspecialchars(ss_signup_display_name($r['full_name'] ?? null, (int)($r['user_id'] ?? 0), false)); ?>
+                                                    <!-- End of updated code. -->
                                                     <span class="badge" style="margin-left: 8px;">Pending</span>
                                                 </div>
 
@@ -465,7 +467,7 @@ $stmt->close();
                                     <div class="row">
                                         <div>
                                             <div style="font-weight: 900;">Community Volunteer Application</div>
-                                            <div class="muted" style="margin-top: 4px;">Applicant: <?php echo htmlspecialchars(($a['full_name'] ?: $a['username']) ?? 'User'); ?></div>
+                                            <div class="muted" style="margin-top: 4px;">Applicant: <!-- Start of updated code: --><?php echo htmlspecialchars(ss_signup_display_name($a['full_name'] ?? null, (int)($a['user_id'] ?? 0), false)); ?><!-- End of updated code. --></div>
                                             <?php if (!empty($a['message'])): ?>
                                                 <div class="muted" style="margin-top: 6px; white-space: pre-wrap;"><?php echo htmlspecialchars($a['message']); ?></div>
                                             <?php endif; ?>
@@ -502,7 +504,9 @@ $stmt->close();
                         <?php else: ?>
                             <?php foreach ($volunteers as $v): ?>
                                 <div class="item">
-                                    <div style="font-weight: 900;"><?php echo htmlspecialchars(($v['full_name'] ?: $v['username']) ?? 'User'); ?></div>
+                                    <!-- Start of updated code: -->
+                                    <div style="font-weight: 900;"><?php echo htmlspecialchars(ss_signup_display_name($v['full_name'] ?? null, (int)($v['user_id'] ?? 0), false)); ?></div>
+                                    <!-- End of updated code. -->
                                     <div class="muted" style="margin-top: 4px;">Added: <?php echo date('M j, Y', strtotime($v['joined_at'])); ?></div>
                                 </div>
                             <?php endforeach; ?>

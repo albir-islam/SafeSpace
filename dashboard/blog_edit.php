@@ -51,7 +51,8 @@ $message_type = 'success';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_blog_post'])) {
     $title = sanitize_input($_POST['blog_title'] ?? '');
-    $category = sanitize_input($_POST['blog_category'] ?? '');
+    // Do NOT sanitize_input() the category; it HTML-escapes '&' which breaks matching.
+    $category = trim((string)($_POST['blog_category'] ?? ''));
     $content = sanitize_input($_POST['blog_content'] ?? '');
 
     if ($title === '' || $category === '' || $content === '') {
@@ -159,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_blog_post'])) 
 
                             <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
                                 <button type="submit" name="update_blog_post" class="btn btn-primary">Save Changes</button>
-                                <a href="profile.php" class="btn btn-secondary">Back to Profile</a>
+                                <a href="profile_settings.php" class="btn btn-secondary">Back to Profile Settings</a>
                                 <?php if (($post['status'] ?? '') === 'published'): ?>
                                     <a href="blog_view.php?blog_id=<?php echo (int)$post['blog_id']; ?>" class="btn btn-secondary">View Post</a>
                                 <?php endif; ?>

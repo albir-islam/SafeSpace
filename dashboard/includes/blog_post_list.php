@@ -5,8 +5,10 @@
 <?php if (count($posts) > 0): ?>
     <?php foreach ($posts as $post): ?>
         <?php
-            $username = (string)($post['username'] ?? 'User');
-            $avatarLetter = strtoupper(substr($username, 0, 1));
+            // Start of updated code:
+            $display_name = ss_signup_display_name($post['user_full_name'] ?? null, 0, false, ($post['professional_full_name'] ?? null));
+            $avatarLetter = strtoupper(substr($display_name, 0, 1));
+            // End of updated code.
             $rawContent = (string)($post['content'] ?? '');
             $excerpt = function_exists('mb_substr') ? mb_substr($rawContent, 0, 180) : substr($rawContent, 0, 180);
             $excerpt = trim($excerpt);
@@ -18,12 +20,24 @@
             $reactionTotal = (int)($post['total_reactions'] ?? 0);
         ?>
         <div class="post-card" data-post-category="<?php echo htmlspecialchars((string)($post['category'] ?? '')); ?>" data-post-author-type="<?php echo htmlspecialchars((string)($post['user_type'] ?? '')); ?>">
+            <!-- Three-dot Report Menu (top-right) -->
+            <div class="ss-post-kebab" style="position:absolute;top:12px;right:12px;z-index:5;">
+                <button type="button" class="ss-three-dot-btn" aria-label="More options" style="width:36px;height:36px;border-radius:999px;border:1px solid var(--border-soft);background:var(--bg-soft);color:var(--text-primary);cursor:pointer;font-size:1.2rem;line-height:1;letter-spacing:2px;display:grid;place-items:center;">&#x2026;</button>
+                <div class="ss-three-dot-menu" style="display:none;position:absolute;top:calc(100% + 6px);right:0;background:var(--bg-card);border:1px solid var(--border-soft);border-radius:12px;box-shadow:var(--shadow-md);min-width:160px;z-index:50;padding:6px 0;">
+                    <button type="button" class="ss-report-trigger" data-content-type="blog_post" data-content-id="<?php echo (int)$post['blog_id']; ?>" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                        Report
+                    </button>
+                </div>
+            </div>
             <a class="post-open" href="blog_view.php?blog_id=<?php echo (int)$post['blog_id']; ?>" aria-label="Open blog post">
                 <div class="post-header-row">
                     <div class="post-avatar" aria-hidden="true"><?php echo htmlspecialchars($avatarLetter); ?></div>
                     <div class="post-head-text">
                         <div class="post-name-row">
-                            <span class="post-name"><?php echo htmlspecialchars($username); ?></span>
+                            <?php // Start of updated code: ?>
+                            <span class="post-name"><?php echo htmlspecialchars($display_name); ?></span>
+                            <?php // End of updated code. ?>
                             <?php if (($post['user_type'] ?? '') === 'professional'): ?>
                                 <?php
                                     $authority = professional_expert_content_label(($post['professional_specialization'] ?? ''), ($post['professional_verification_status'] ?? ''));

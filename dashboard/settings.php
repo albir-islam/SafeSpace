@@ -1,4 +1,11 @@
 <?php
+// Redirect to unified settings page
+require_once '../config/config.php';
+redirect('settings_unified.php');
+exit;
+
+/* Original code below kept for reference */
+/*
 require_once '../config/config.php';
 
 if (!is_logged_in()) {
@@ -206,10 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
             <div class="top-bar">
                 <h2 style="margin: 0; font-size: 18px; color: var(--text-primary);">Settings</h2>
                 <div class="top-bar-right">
-                    <a href="notifications.php" style="text-decoration: none; color: var(--text-primary); font-weight: 600; padding: 8px 16px; background: var(--light-bg); border-radius: 8px; display: flex; align-items: center; gap: 8px;">
-                        <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                        Notifications
-                    </a>
+                    <?php include 'includes/notification_dropdown.php'; ?>
                 </div>
             </div>
 
@@ -237,7 +241,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
                             <div class="setting-group">
                                 <div class="setting-label">Anonymous Posting</div>
                                 <div class="setting-description">
-                                    When enabled, your username won't be displayed in your forum posts and comments. 
+                                    <!-- Start of updated code: -->
+                                    When enabled, your name won't be displayed in your forum posts and comments. 
+                                    <!-- End of updated code. -->
                                     Your identity remains anonymous to other users.
                                 </div>
                                 <div class="checkbox-group">
@@ -256,10 +262,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
                         <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg>Account Information</div>
                         
                         <div class="setting-group">
-                            <div class="setting-label">Username</div>
+                            <!-- Start of updated code: -->
+                            <div class="setting-label">Name</div>
                             <p style="color: var(--text-secondary); margin: 0;">
-                                <?php echo htmlspecialchars($user['username']); ?>
+                                <?php echo htmlspecialchars(ss_signup_display_name($user['full_name'] ?? null, (int)$user_id, false)); ?>
                             </p>
+                            <!-- End of updated code. -->
                         </div>
 
                         <div class="setting-group">
@@ -272,7 +280,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
                         <div class="setting-group">
                             <div class="setting-label">Account Type</div>
                             <p style="color: var(--text-secondary); margin: 0;">
-                                <?php echo ucfirst($user['user_type']); ?>
+                                <?php
+                                    $ut = (string)($user['user_type'] ?? '');
+                                    if ($ut === 'patient') {
+                                        echo 'Community Member';
+                                    } elseif ($ut === 'volunteer') {
+                                        echo 'Volunteer';
+                                    } elseif ($ut === 'professional') {
+                                        echo 'Professional';
+                                    } else {
+                                        echo htmlspecialchars($ut !== '' ? ucfirst($ut) : 'Member');
+                                    }
+                                ?>
                             </p>
                         </div>
                     </div>
@@ -330,3 +349,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
     </script>
 </body>
 </html>
+
+*/

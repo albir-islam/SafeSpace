@@ -1,11 +1,17 @@
 <?php
 require_once '../config/config.php';
+require_once __DIR__ . '/rewards_lib.php';
 
 if (!is_logged_in()) {
     redirect('../auth/login.php');
 }
 
 check_session_timeout();
+
+// Refresh user session data in case role/type changed (e.g., volunteer approval)
+if (function_exists('refresh_user_session_from_db')) {
+    refresh_user_session_from_db();
+}
 
 // Updated by Shuvo - START
 // Support viewing another user's profile (professionals/volunteers can view; only owner can edit).
@@ -55,35 +61,107 @@ $is_professional_user = (($user['user_type'] ?? '') === 'professional');
 $professional_profile = $is_professional_user ? get_professional_profile((int)$profile_user_id) : null;
 // Updated by Shuvo - END
 
+// Professional viewer: optional session context (intake + workflow) when viewing a client profile.
+$session_context = null;
+$session_context_id = (int)($_GET['session_id'] ?? 0);
+if ($session_context_id > 0 && !$is_profile_owner && $viewer_user_type === 'professional') {
+    $has_sessions_table = $__ss_table_exists($conn, 'professional_sessions');
+    if ($has_sessions_table) {
+        $sc = $conn->prepare("SELECT session_id, professional_user_id, client_user_id, child_id, is_kids_session, status,
+                primary_concern, risk_level, preferred_session_type, preferred_duration_minutes, preferred_days, preferred_time_of_day, contact_preference,
+                intake_problem, intake_goals, intake_symptoms, intake_context, client_notes, private_notes, risk_assessment, follow_up_required, scheduled_at, created_at
+            FROM professional_sessions
+            WHERE session_id = ? AND professional_user_id = ? AND client_user_id = ? AND (is_kids_session = 0 OR is_kids_session IS NULL)
+            LIMIT 1");
+        if ($sc) {
+            $viewer_id_int = (int)$user_id;
+            $profile_id_int = (int)$profile_user_id;
+            $sc->bind_param('iii', $session_context_id, $viewer_id_int, $profile_id_int);
+            $sc->execute();
+            $session_context = $sc->get_result()->fetch_assoc() ?: null;
+            $sc->close();
+        }
+    }
+}
+
+// Read-only mood calendar for the profile user (owner + approved viewers)
+$month_moods = [];
+$show_mood_calendar = false;
+$has_mood_logs_table = $__ss_table_exists($conn, 'mood_logs');
+if ($has_mood_logs_table && (($user['user_type'] ?? '') !== 'professional')) {
+    if ($is_profile_owner || in_array($viewer_user_type, ['professional', 'volunteer'], true)) {
+        $show_mood_calendar = true;
+        $calendar_year = (int)date('Y');
+        $calendar_month = (int)date('n');
+        $month_start = date('Y-m-01 00:00:00');
+        $month_end = date('Y-m-d 00:00:00', strtotime(date('Y-m-01') . ' +1 month'));
+
+        $cal_stmt = $conn->prepare("
+            SELECT t.d AS d, m.mood_emoji AS mood_emoji
+            FROM (
+                SELECT DATE(logged_at) AS d, MAX(logged_at) AS max_at
+                FROM mood_logs
+                WHERE user_id = ? AND logged_at >= ? AND logged_at < ?
+                GROUP BY DATE(logged_at)
+            ) t
+            JOIN mood_logs m
+              ON m.user_id = ? AND DATE(m.logged_at) = t.d AND m.logged_at = t.max_at
+        ");
+        if ($cal_stmt) {
+            $pid = (int)$profile_user_id;
+            $cal_stmt->bind_param('issi', $pid, $month_start, $month_end, $pid);
+            $cal_stmt->execute();
+            $res = $cal_stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $d = (string)($row['d'] ?? '');
+                if ($d !== '') {
+                    $day_num = (int)date('j', strtotime($d));
+                    $month_moods[$day_num] = (string)($row['mood_emoji'] ?? '');
+                }
+            }
+            $cal_stmt->close();
+        }
+    }
+}
+
 // Updated by Shuvo - START
 // Role display policy: never show "Patient"/role labels on profile.
 // Only show a premium verified-style indicator if the user is an approved volunteer.
 $is_verified_volunteer = (($user['user_type'] ?? '') === 'volunteer');
 if (!$is_verified_volunteer && function_exists('user_has_volunteer_permission')) {
-    $is_verified_volunteer = user_has_volunteer_permission((int)$user_id);
+    $is_verified_volunteer = user_has_volunteer_permission((int)$profile_user_id);
 }
 // Updated by Shuvo - END
 
 // Get points (non-professional only)
 $points_data = [];
 if ($is_profile_owner && !$is_professional_user) {
-    $points_stmt = $conn->prepare("SELECT * FROM user_points WHERE user_id = ?");
-    $points_stmt->bind_param("i", $user_id);
-    $points_stmt->execute();
-    $points_data = $points_stmt->get_result()->fetch_assoc();
-    $points_stmt->close();
+    if (function_exists('ss_rewards_get_user_summary')) {
+        $summary = ss_rewards_get_user_summary((int)$user_id);
+        $points_data = [
+            'total_points' => (int)($summary['total_points'] ?? 0),
+            'tier_level' => (string)($summary['tier_status'] ?? 'Bronze'),
+            'monthly_points' => (int)($summary['monthly_points'] ?? 0),
+        ];
+    }
 }
 
 // Get badges (non-professional only)
 $badges = [];
 if ($is_profile_owner && !$is_professional_user) {
-    $badge_stmt = $conn->prepare("SELECT * FROM user_badges WHERE user_id = ? ORDER BY earned_at DESC");
-    $badge_stmt->bind_param("i", $user_id);
-    $badge_stmt->execute();
-    while ($row = $badge_stmt->get_result()->fetch_assoc()) {
-        $badges[] = $row;
+    if (function_exists('ss_rewards_get_badges_for_user')) {
+        $all_badges = ss_rewards_get_badges_for_user((int)$user_id);
+        foreach ($all_badges as $badge) {
+            if (empty($badge['earned'])) { continue; }
+            $badges[] = [
+                'badge_id' => (int)($badge['badge_id'] ?? 0),
+                'badge_name' => (string)($badge['name'] ?? ''),
+                'badge_description' => (string)($badge['description'] ?? ''),
+                'badge_icon' => null,
+                'earned_at' => (string)($badge['earned_at'] ?? ''),
+            ];
+        }
     }
-    $badge_stmt->close();
 }
 
 // Professional contribution counts
@@ -409,6 +487,19 @@ $my_blogs_stmt->close();
             flex-wrap: wrap;
         }
 
+        .profile-role-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+            font-weight: 900;
+            font-size: 0.86rem;
+            letter-spacing: 0.2px;
+        }
+
         .volunteer-verified {
             display: inline-flex;
             align-items: center;
@@ -437,6 +528,12 @@ $my_blogs_stmt->close();
             border-radius: var(--radius-lg);
             margin-bottom: 2rem;
             box-shadow: var(--shadow-sm);
+        }
+
+        .profile-container {
+            width: 100%;
+            max-width: none;
+            margin: 0;
         }
 
         /* Updated by Shuvo - START */
@@ -535,7 +632,7 @@ $my_blogs_stmt->close();
 
         .stat-row {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
             gap: 1rem;
             margin-bottom: 1.5rem;
         }
@@ -680,6 +777,12 @@ $my_blogs_stmt->close();
                 flex: 1;
             }
         }
+
+        .cal-head { display:grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-weight: 900; color: rgba(12,27,51,0.62); font-size: 12px; margin-top: 8px; }
+        .cal-grid { display:grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
+        .cal-cell { height: 44px; border-radius: 12px; border: 1px solid rgba(12,27,51,0.08); background: rgba(255,255,255,0.75); display:flex; align-items:center; justify-content:center; font-weight: 900; color: rgba(12,27,51,0.78); }
+        .cal-cell.empty { opacity: 0.0; border-color: transparent; background: transparent; }
+        .emoji { font-size: 20px; }
     </style>
 </head>
 <body>
@@ -690,15 +793,12 @@ $my_blogs_stmt->close();
             <div class="top-bar">
                 <h2 style="margin: 0; font-size: 18px; color: var(--text-primary);"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg>My Profile</h2>
                 <div class="top-bar-right">
-                    <a href="notifications.php" style="text-decoration: none; color: var(--text-primary); font-weight: 600; padding: 8px 16px; background: var(--light-bg); border-radius: 8px;">
-                        <svg class="icon icon--sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                        Notifications
-                    </a>
+                    <?php include 'includes/notification_dropdown.php'; ?>
                 </div>
             </div>
             
             <div class="content-area">
-    <div class="profile-container" style="max-width: 1000px; margin: 0 auto;">
+    <div class="profile-container">
         <!-- Success Alert -->
         <div class="success-alert <?php echo !empty($update_message) ? 'show' : ''; ?>">
             <?php echo htmlspecialchars($update_message); ?>
@@ -718,11 +818,26 @@ $my_blogs_stmt->close();
 
         <!-- Profile Header -->
         <div class="profile-header">
-            <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor" stroke-width="2" class="profile-avatar"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg>
+            <?php
+                $__pp = !empty($user['profile_picture']) ? (string)$user['profile_picture'] : '';
+                if ($__pp && !str_starts_with($__pp, 'http') && !str_starts_with($__pp, '../') && !str_starts_with($__pp, '/')) {
+                    $__pp = '../' . $__pp;
+                }
+            ?>
+            <?php if ($__pp): ?>
+                <img src="<?php echo htmlspecialchars($__pp); ?>" alt="Profile" style="width:64px;height:64px;border-radius:50%;object-fit:cover;">
+            <?php else: ?>
+                <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor" stroke-width="2" class="profile-avatar"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg>
+            <?php endif; ?>
             <div class="profile-info">
                 <!-- Updated by Shuvo - START -->
                 <div class="profile-name-row">
-                    <h1 style="margin: 0;"><?php echo htmlspecialchars($user['username']); ?></h1>
+                    <?php
+                        // Start of updated code:
+                        $profile_display_name = ss_signup_display_name($user['full_name'] ?? null, (int)$user_id, false);
+                        // End of updated code.
+                    ?>
+                    <h1 style="margin: 0;"><?php echo htmlspecialchars($profile_display_name); ?></h1>
                     <?php if ($is_verified_volunteer): ?>
                         <span class="volunteer-verified" title="Verified Volunteer" aria-label="Verified Volunteer">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -732,6 +847,11 @@ $my_blogs_stmt->close();
                     <?php endif; ?>
                 </div>
                 <!-- Updated by Shuvo - END -->
+                <?php if (!$is_professional_user): ?>
+                    <div style="margin-top: 6px;">
+                        <span class="profile-role-badge"><?php echo $is_verified_volunteer ? 'Volunteer' : 'Community Member'; ?></span>
+                    </div>
+                <?php endif; ?>
                 <?php if ($is_professional_user): ?>
                     <p style="opacity: 0.9; margin-bottom: 0.5rem; font-weight: 800;">
                         <?php echo htmlspecialchars(professional_authority_label($professional_profile['specialization'] ?? '', $professional_profile['verification_status'] ?? '')); ?>
@@ -740,6 +860,14 @@ $my_blogs_stmt->close();
                 <p style="opacity: 0.8; font-size: 0.95rem;">
                     Member since <?php echo date('M Y', strtotime($user['created_at'])); ?>
                 </p>
+                <?php if (!$is_profile_owner): ?>
+                    <div style="margin-top: 10px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <a href="inbox.php?start_with=<?php echo (int)$profile_user_id; ?>" style="display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:10px;font-weight:800;font-size:14px;text-decoration:none;transition:transform 0.18s ease, background 0.18s ease, border-color 0.18s ease; border: 1px solid rgba(57, 255, 20, 0.28); background: linear-gradient(135deg, rgba(57, 255, 20, 0.18), rgba(57, 255, 20, 0.06)); color: var(--text-primary); box-shadow: var(--shadow-sm), var(--shadow-glow);">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                            Send Message
+                        </a>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -770,12 +898,8 @@ $my_blogs_stmt->close();
                         <div class="stat-label">Total Points</div>
                     </div>
                     <div class="stat-item">
-                        <div class="stat-value"><?php echo ucfirst($points_data['tier_level'] ?? 'bronze'); ?></div>
+                        <div class="stat-value"><?php echo htmlspecialchars((string)($points_data['tier_level'] ?? 'Bronze')); ?></div>
                         <div class="stat-label">Tier</div>
-                    </div>
-                    <div class="stat-item">
-                        <div class="stat-value"><?php echo $points_data['streak_days'] ?? 0; ?></div>
-                        <div class="stat-label">Day Streak</div>
                     </div>
                     <div class="stat-item">
                         <div class="stat-value"><?php echo count($badges); ?></div>
@@ -784,6 +908,182 @@ $my_blogs_stmt->close();
                 <?php endif; ?>
             </div>
         </div>
+
+        <?php if ($is_professional_user && $professional_profile): ?>
+            <div class="profile-card">
+                <div class="card-title">Professional Profile</div>
+                <div style="display:grid; grid-template-columns: 180px 1fr; gap: 10px; margin-top: 10px;">
+                    <div style="color: var(--text-secondary); font-weight: 900;">Bio</div>
+                    <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)($professional_profile['bio'] ?? '')); ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Fee</div>
+                    <div><?php echo htmlspecialchars(number_format((float)($professional_profile['consultation_fee'] ?? 0), 2)); ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Works with kids</div>
+                    <div><?php echo ((int)($professional_profile['works_with_kids'] ?? 0) === 1) ? 'Yes' : 'No'; ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Experience</div>
+                    <div><?php echo (int)($professional_profile['years_of_experience'] ?? 0); ?> years</div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Degree</div>
+                    <div>
+                        <?php echo htmlspecialchars((string)($professional_profile['degree'] ?? '')); ?>
+                        <?php if (!empty($professional_profile['degree_type'])): ?> • <?php echo htmlspecialchars((string)$professional_profile['degree_type']); ?><?php endif; ?>
+                    </div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Education</div>
+                    <div>
+                        <?php echo htmlspecialchars((string)($professional_profile['education_institution'] ?? '')); ?>
+                        <?php if (!empty($professional_profile['graduation_year'])): ?> • <?php echo (int)$professional_profile['graduation_year']; ?><?php endif; ?>
+                    </div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Languages</div>
+                    <div><?php echo htmlspecialchars((string)($professional_profile['languages'] ?? '')); ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Approaches</div>
+                    <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)($professional_profile['therapy_approaches'] ?? '')); ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">License</div>
+                    <div>
+                        <?php echo htmlspecialchars((string)($professional_profile['license_number'] ?? '')); ?>
+                        <?php if (!empty($professional_profile['license_state'])): ?> • <?php echo htmlspecialchars((string)$professional_profile['license_state']); ?><?php endif; ?>
+                        <?php if (!empty($professional_profile['license_country'])): ?> • <?php echo htmlspecialchars((string)$professional_profile['license_country']); ?><?php endif; ?>
+                    </div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Availability</div>
+                    <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)($professional_profile['availability_schedule'] ?? '')); ?></div>
+                </div>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($session_context): ?>
+            <div class="profile-card">
+                <div class="card-title">Session Intake (Professional View)</div>
+                <div style="display:grid; grid-template-columns: 180px 1fr; gap: 10px; margin-top: 10px;">
+                    <div style="color: var(--text-secondary); font-weight: 900;">Status</div>
+                    <div><strong><?php echo htmlspecialchars((string)($session_context['status'] ?? 'requested')); ?></strong> • Risk: <?php echo htmlspecialchars((string)($session_context['risk_level'] ?? 'low')); ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Concern</div>
+                    <div><?php echo htmlspecialchars((string)($session_context['primary_concern'] ?? '')); ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Preferred</div>
+                    <div><?php echo htmlspecialchars((string)($session_context['preferred_session_type'] ?? 'video')); ?> • <?php echo (int)($session_context['preferred_duration_minutes'] ?? 50); ?> min</div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Availability</div>
+                    <div><?php echo htmlspecialchars((string)($session_context['preferred_days'] ?? '')); ?> <?php if (!empty($session_context['preferred_time_of_day'])): ?> • <?php echo htmlspecialchars((string)$session_context['preferred_time_of_day']); ?><?php endif; ?></div>
+
+                    <div style="color: var(--text-secondary); font-weight: 900;">Contact</div>
+                    <div><?php echo htmlspecialchars((string)($session_context['contact_preference'] ?? 'in_app')); ?></div>
+                </div>
+
+                <?php if (!empty($session_context['intake_problem'])): ?>
+                    <div style="margin-top: 14px;">
+                        <div style="color: var(--text-secondary); font-weight: 900; margin-bottom: 6px;">What is happening?</div>
+                        <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)$session_context['intake_problem']); ?></div>
+                    </div>
+                <?php endif; ?>
+                <?php if (!empty($session_context['intake_goals'])): ?>
+                    <div style="margin-top: 14px;">
+                        <div style="color: var(--text-secondary); font-weight: 900; margin-bottom: 6px;">Goals</div>
+                        <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)$session_context['intake_goals']); ?></div>
+                    </div>
+                <?php endif; ?>
+                <?php if (!empty($session_context['intake_symptoms'])): ?>
+                    <div style="margin-top: 14px;">
+                        <div style="color: var(--text-secondary); font-weight: 900; margin-bottom: 6px;">Symptoms / patterns</div>
+                        <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)$session_context['intake_symptoms']); ?></div>
+                    </div>
+                <?php endif; ?>
+                <?php if (!empty($session_context['intake_context'])): ?>
+                    <div style="margin-top: 14px;">
+                        <div style="color: var(--text-secondary); font-weight: 900; margin-bottom: 6px;">Context</div>
+                        <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)$session_context['intake_context']); ?></div>
+                    </div>
+                <?php endif; ?>
+                <?php if (!empty($session_context['client_notes'])): ?>
+                    <div style="margin-top: 14px;">
+                        <div style="color: var(--text-secondary); font-weight: 900; margin-bottom: 6px;">Extra notes</div>
+                        <div style="white-space: pre-wrap; line-height: 1.6;"><?php echo htmlspecialchars((string)$session_context['client_notes']); ?></div>
+                    </div>
+                <?php endif; ?>
+
+                <div style="display:flex; gap: 10px; flex-wrap: wrap; margin-top: 16px;">
+                    <?php if (($session_context['status'] ?? 'requested') === 'requested'): ?>
+                        <form method="POST" action="professionals.php" style="margin:0;">
+                            <input type="hidden" name="session_id" value="<?php echo (int)$session_context_id; ?>">
+                            <input type="hidden" name="session_action" value="accept">
+                            <button type="submit" class="btn btn-primary btn-small">Accept</button>
+                        </form>
+                        <form method="POST" action="professionals.php" style="margin:0;">
+                            <input type="hidden" name="session_id" value="<?php echo (int)$session_context_id; ?>">
+                            <input type="hidden" name="session_action" value="decline">
+                            <button type="submit" class="btn btn-secondary btn-small">Decline</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+
+                <form method="POST" action="professionals.php" style="margin-top: 14px;">
+                    <input type="hidden" name="session_id" value="<?php echo (int)$session_context_id; ?>">
+                    <input type="hidden" name="session_action" value="update_notes">
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="display:block; font-weight: 900; color: var(--text-secondary); margin-bottom: 6px;">Risk assessment</label>
+                            <select name="risk_assessment" class="form-input" style="width:100%;">
+                                <?php $ra = (string)($session_context['risk_assessment'] ?? 'low'); ?>
+                                <option value="low" <?php echo $ra==='low'?'selected':''; ?>>Low</option>
+                                <option value="medium" <?php echo $ra==='medium'?'selected':''; ?>>Medium</option>
+                                <option value="high" <?php echo $ra==='high'?'selected':''; ?>>High</option>
+                                <option value="critical" <?php echo $ra==='critical'?'selected':''; ?>>Critical</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; font-weight: 900; color: var(--text-secondary); margin-bottom: 6px;">Schedule (optional)</label>
+                            <input type="datetime-local" name="scheduled_at" class="form-input" style="width:100%;" value="<?php echo !empty($session_context['scheduled_at']) ? date('Y-m-d\TH:i', strtotime((string)$session_context['scheduled_at'])) : ''; ?>">
+                        </div>
+                    </div>
+                    <div style="margin-top: 10px;">
+                        <label style="display:block; font-weight: 900; color: var(--text-secondary); margin-bottom: 6px;">Private notes</label>
+                        <textarea name="private_notes" class="form-input" style="width:100%; min-height: 110px;"><?php echo htmlspecialchars((string)($session_context['private_notes'] ?? '')); ?></textarea>
+                    </div>
+                    <label style="display:flex; gap: 10px; align-items:center; margin-top: 10px; font-weight: 800;">
+                        <input type="checkbox" name="follow_up_required" value="1" <?php echo ((int)($session_context['follow_up_required'] ?? 0) === 1) ? 'checked' : ''; ?>> Follow-up required
+                    </label>
+                    <button type="submit" class="btn btn-secondary btn-small" style="margin-top: 10px;">Save Notes</button>
+                </form>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($show_mood_calendar): ?>
+            <div class="profile-card">
+                <div class="card-title">Mood Calendar</div>
+                <?php
+                    $first_day_ts = strtotime(sprintf('%04d-%02d-01', $calendar_year, $calendar_month));
+                    $days_in_month = (int)date('t', $first_day_ts);
+                    $first_weekday = (int)date('N', $first_day_ts);
+                    $weekdays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+                ?>
+                <div class="cal-head">
+                    <?php foreach ($weekdays as $wd): ?><div><?php echo $wd; ?></div><?php endforeach; ?>
+                </div>
+                <div class="cal-grid" aria-label="Mood calendar">
+                    <?php
+                        for ($i = 1; $i < $first_weekday; $i++) {
+                            echo '<div class="cal-cell empty" aria-hidden="true"></div>';
+                        }
+                        for ($day = 1; $day <= $days_in_month; $day++) {
+                            $emoji = $month_moods[$day] ?? '';
+                            echo '<div class="cal-cell">';
+                            if ($emoji !== '') {
+                                echo '<span class="emoji">' . htmlspecialchars($emoji) . '</span>';
+                            } else {
+                                echo (int)$day;
+                            }
+                            echo '</div>';
+                        }
+                    ?>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <!-- Updated by Shuvo - START -->
         <!-- Health Metrics Section (Informational / Calculated Data) -->
@@ -868,8 +1168,10 @@ $my_blogs_stmt->close();
             <div class="card-title"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 8px; vertical-align: middle;"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>Edit Profile</div>
             <form method="POST" action="">
                 <div class="form-group">
-                    <label>Username</label>
-                    <input type="text" value="<?php echo htmlspecialchars($user['username']); ?>" disabled>
+                    <!-- Start of updated code: -->
+                    <label>Name</label>
+                    <input type="text" value="<?php echo htmlspecialchars(ss_signup_display_name((string)($user['full_name'] ?? ''), (int)$user_id, false)); ?>" disabled>
+                    <!-- End of updated code. -->
                 </div>
 
                 <div class="form-group">

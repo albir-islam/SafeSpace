@@ -317,7 +317,7 @@
 /* Healing Cards Section Styles */
 .healing-section {
     padding: 4rem 2rem;
-    background: linear-gradient(135deg, rgba(20, 184, 166, 0.03), rgba(123, 93, 255, 0.03));
+    background: linear-gradient(135deg, rgba(96, 108, 56, 0.04), rgba(40, 54, 24, 0.04));
     position: relative;
     overflow: hidden;
 }
@@ -363,12 +363,12 @@
     font-family: var(--font-family);
     cursor: pointer;
     transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(20, 184, 166, 0.3);
+    box-shadow: 0 4px 15px rgba(40, 54, 24, 0.12);
 }
 
 .view-all-btn:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(20, 184, 166, 0.4);
+    box-shadow: 0 6px 20px rgba(40, 54, 24, 0.18);
 }
 
 /* Cards Container */
@@ -413,10 +413,10 @@
 .healing-card {
     flex: 0 0 auto;
     width: 320px;
-    background: var(--bg-card, #F8F9F7);
+    background: var(--bg-card, #FFFDF5);
     border-radius: 20px;
     padding: 2rem;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 10px 30px rgba(40, 54, 24, 0.06);
     scroll-snap-align: start;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     position: relative;
@@ -431,7 +431,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: linear-gradient(135deg, rgba(20, 184, 166, 0.1), rgba(123, 93, 255, 0.1));
+    background: linear-gradient(135deg, rgba(96, 108, 56, 0.1), rgba(40, 54, 24, 0.1));
     opacity: 0;
     transition: opacity 0.3s ease;
     z-index: 1;
@@ -443,7 +443,7 @@
 
 .healing-card:hover {
     transform: translateY(-8px) scale(1.02);
-    box-shadow: 0 20px 40px rgba(20, 184, 166, 0.2);
+    box-shadow: 0 20px 40px rgba(96, 108, 56, 0.15);
     animation: gentle-blink 2s ease-in-out infinite;
 }
 
@@ -460,10 +460,10 @@
 /* Smooth Glow on Hover */
 @keyframes glow-effect {
     0%, 100% {
-        box-shadow: 0 20px 40px rgba(20, 184, 166, 0.2);
+        box-shadow: 0 20px 40px rgba(96, 108, 56, 0.15);
     }
     50% {
-        box-shadow: 0 20px 50px rgba(20, 184, 166, 0.35);
+        box-shadow: 0 20px 50px rgba(96, 108, 56, 0.25);
     }
 }
 
@@ -544,10 +544,10 @@
 }
 
 .healing-card-static {
-    background: var(--bg-card, #F8F9F7);
+    background: var(--bg-card, #FFFDF5);
     border-radius: 20px;
     padding: 2rem;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 10px 30px rgba(40, 54, 24, 0.06);
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     position: relative;
     overflow: hidden;
@@ -557,7 +557,7 @@
 
 .healing-card-static:hover {
     transform: translateY(-8px) scale(1.02);
-    box-shadow: 0 20px 40px rgba(20, 184, 166, 0.2);
+    box-shadow: 0 20px 40px rgba(96, 108, 56, 0.15);
 }
 
 .healing-card-static .card-icon {
@@ -601,7 +601,7 @@
 .healing-card-static .card-tag {
     display: inline-block;
     padding: 6px 12px;
-    background: linear-gradient(135deg, rgba(20, 184, 166, 0.15), rgba(123, 93, 255, 0.15));
+    background: linear-gradient(135deg, rgba(96, 108, 56, 0.15), rgba(40, 54, 24, 0.15));
     color: var(--primary-color);
     border-radius: 20px;
     font-size: 0.8rem;

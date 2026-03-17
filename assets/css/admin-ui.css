@@ -1,0 +1,502 @@
+/* updated by shuvo starts */
+
+/*
+  Admin UI layer (UI-only)
+  - Scoped to .ss-admin / .ss-admin-body to avoid impacting user-facing pages.
+  - Keeps existing .btn styles compatible, but improves hierarchy and spacing.
+*/
+
+.ss-admin-body {
+  background: var(--bg-surface);
+}
+
+.ss-admin-body::before {
+  /* Disable decorative background particles for admin */
+  display: none;
+}
+
+.ss-admin {
+  --admin-bg: var(--bg-surface);
+  --admin-surface: var(--white);
+  --admin-card: var(--bg-card);
+  --admin-border: var(--border-soft);
+  --admin-muted: var(--text-secondary);
+  --admin-text: var(--text-primary);
+  --admin-accent: #39FF14;
+  --admin-accent-2: rgba(57, 255, 20, 0.72);
+  --admin-danger: var(--error);
+  --admin-warning: var(--warning);
+  --admin-success: var(--success);
+
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  min-height: 100vh;
+}
+
+.ss-admin[data-nav="collapsed"] {
+  grid-template-columns: 84px 1fr;
+}
+
+.ss-admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 18px 14px;
+  background: var(--shell-bg-solid);
+  color: var(--shell-text);
+  border-right: 1px solid var(--shell-border);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ss-admin-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px;
+  border-radius: 14px;
+  background: var(--shell-hover);
+  color: var(--shell-text);
+}
+
+.ss-admin-logo {
+  width: clamp(36px, 3vw, 44px);
+  max-width: 100%;
+  height: clamp(36px, 3vw, 44px);
+  border-radius: 14px;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+.ss-admin-brand-title {
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+.ss-admin-brand-sub {
+  font-size: 12px;
+  opacity: 0.75;
+  margin-top: 2px;
+}
+
+.ss-admin[data-nav="collapsed"] .ss-admin-brand-text {
+  display: none;
+}
+
+.ss-admin-nav {
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.ss-admin-nav-group {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.85;
+  margin: 12px 10px 8px;
+}
+
+.ss-admin[data-nav="collapsed"] .ss-admin-nav-group {
+  display: none;
+}
+
+.ss-admin-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ss-admin-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--shell-text-muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.ss-admin-nav-item:hover {
+  background: var(--shell-hover);
+  border-color: var(--shell-border);
+}
+
+.ss-admin-nav-item.is-active {
+  background: var(--shell-active);
+  color: var(--shell-text);
+  border-color: var(--shell-border);
+}
+
+.ss-admin-nav-item svg {
+  opacity: 0.95;
+  flex: 0 0 auto;
+}
+
+/* (Removed duplicate old-palette hover/active overrides) */
+
+.ss-admin[data-nav="collapsed"] .ss-admin-nav-item span {
+  display: none;
+}
+
+.ss-admin-badge {
+  margin-left: auto;
+  background: var(--error);
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ss-admin[data-nav="collapsed"] .ss-admin-badge {
+  display: none;
+}
+
+.ss-admin-sidebar-footer {
+  margin-top: auto;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--shell-hover);
+  border: 1px solid var(--shell-border);
+}
+
+.ss-admin-sidebar-user {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-bottom: 10px;
+}
+
+.ss-admin[data-nav="collapsed"] .ss-admin-sidebar-user {
+  display: none;
+}
+
+.ss-admin-logout {
+  display: inline-flex;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: var(--shell-text);
+  background: rgba(240, 247, 244, 0.06);
+  border: 1px solid var(--shell-border);
+  font-weight: 800;
+}
+
+.ss-admin-logout:hover {
+  background: rgba(240, 247, 244, 0.10);
+}
+
+.ss-admin-main {
+  background: var(--admin-bg);
+  min-width: 0;
+}
+
+.ss-admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--shell-bg);
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--shell-border);
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ss-admin-topbar-title {
+  font-weight: 900;
+  color: var(--shell-text, rgba(255, 255, 255, 0.92));
+}
+
+.ss-admin-topbar-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.ss-admin-topbar-link {
+  text-decoration: none;
+  color: var(--shell-text-muted);
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+/* Ensure card links never show underline decoration */
+.ss-admin .ss-admin-kpi,
+.ss-admin .ss-admin-kpi * {
+  text-decoration: none;
+}
+
+.ss-admin-topbar-link:hover {
+  border-color: var(--shell-border);
+  background: var(--shell-hover);
+}
+
+.ss-admin-nav-toggle {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--admin-border);
+  background: rgba(240, 247, 244, 0.06);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+
+.ss-admin-content {
+  max-width: 1440px;
+  margin: 18px auto;
+  padding: 0 20px 28px;
+}
+
+/* Page header + actions */
+.ss-admin-pagehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.ss-admin-pagehead-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* KPI cards */
+.ss-admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ss-admin-kpi {
+  grid-column: span 3;
+  padding: 16px;
+}
+
+.ss-admin-kpi-label {
+  color: rgba(255, 255, 255, 0.75);
+  font-weight: 800;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.ss-admin-kpi-value {
+  margin-top: 8px;
+  font-weight: 950;
+  font-size: 28px;
+  color: var(--admin-text);
+}
+
+.ss-admin-kpi-meta {
+  margin-top: 6px;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
+.ss-admin-section-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 12px;
+}
+
+.ss-admin-section {
+  grid-column: span 6;
+  padding: 18px;
+}
+
+.ss-admin-section-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 950;
+  color: var(--admin-text);
+}
+
+.ss-admin-section-desc {
+  margin-top: 6px;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
+.ss-admin-section-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Cards */
+.ss-admin-card {
+  background: var(--admin-card);
+  border: 1px solid var(--admin-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.06);
+}
+
+.ss-admin-card + .ss-admin-card {
+  margin-top: 14px;
+}
+
+.ss-admin-card-header {
+  padding: 18px 18px 0;
+}
+
+.ss-admin-card-body {
+  padding: 18px;
+}
+
+.ss-admin-h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 950;
+  color: var(--admin-text);
+}
+
+.ss-admin-sub {
+  margin-top: 6px;
+  color: var(--admin-muted);
+}
+
+/* Buttons (map existing .btn to admin style without breaking usage) */
+.ss-admin .btn,
+.ss-admin .btn-link,
+.ss-admin .btn-ghost,
+.ss-admin .btn-secondary,
+.ss-admin .btn-primary {
+  border-radius: 12px;
+}
+
+.ss-admin .btn {
+  font-weight: 800;
+}
+
+.ss-admin .btn-primary {
+  background: var(--admin-accent);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: #000;
+  text-decoration: none;
+}
+
+.ss-admin .btn-primary:hover {
+  background: var(--admin-accent-2);
+}
+
+.ss-admin .btn-ghost {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.ss-admin .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Tables */
+.ss-admin table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.ss-admin thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: rgba(20, 25, 30, 0.95);
+  backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.85);
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--admin-border);
+  padding: 12px 12px;
+}
+
+.ss-admin tbody td {
+  padding: 12px 12px;
+  border-bottom: 1px solid var(--admin-border);
+  background: rgba(20, 25, 30, 0.5);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.ss-admin tbody tr:nth-child(even) td {
+  background: rgba(20, 25, 30, 0.65);
+}
+
+.ss-admin tbody tr:hover td {
+  background: rgba(37, 99, 235, 0.2);
+}
+
+/* Filters */
+.ss-admin .filters,
+.ss-admin .toolbar,
+.ss-admin .filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.ss-admin input[type="text"],
+.ss-admin input[type="email"],
+.ss-admin input[type="datetime-local"],
+.ss-admin select,
+.ss-admin textarea {
+  border-radius: 12px;
+  border: 1px solid var(--admin-border);
+  background: #fff;
+}
+
+/* Badges/pills */
+.ss-admin .pill,
+.ss-admin .badge {
+  border-radius: 999px;
+}
+
+/* Disabled/Coming Soon */
+.ss-admin .coming-soon,
+.ss-admin .ss-admin-disabled {
+  opacity: 0.55;
+  filter: grayscale(0.25);
+}
+
+@media (max-width: 980px) {
+  .ss-admin {
+    grid-template-columns: 84px 1fr;
+  }
+  .ss-admin-brand-text,
+  .ss-admin-nav-group,
+  .ss-admin-nav-item span,
+  .ss-admin-sidebar-user,
+  .ss-admin-badge {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .ss-admin-kpi { grid-column: span 6; }
+  .ss-admin-section { grid-column: span 12; }
+}
+
+@media (max-width: 640px) {
+  .ss-admin-content { padding: 0 14px 22px; }
+  .ss-admin-kpi { grid-column: span 12; }
+  .ss-admin-pagehead { flex-direction: column; }
+}
+
+/* updated by shuvo ends */

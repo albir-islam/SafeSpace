@@ -7,7 +7,7 @@ require_login();
 
 $user_id = get_user_id();
 $user_type = get_user_type();
-// Only patients/community members can apply; professionals should use the professional workspace.
+// Only community members can apply; professionals should use the professional workspace.
 if (!in_array($user_type, ['patient', 'volunteer'], true)) {
     set_flash_message('error', 'Volunteer applications are available for Community Members only.');
     redirect('index.php');
@@ -35,7 +35,10 @@ if (!$account_user) {
 
 $account_full_name = trim((string)($account_user['full_name'] ?? ''));
 if ($account_full_name === '') {
-    $account_full_name = (string)($account_user['username'] ?? '');
+    // Start of updated code:
+    // Never fall back to username (often email-derived). Use a safe generic fallback.
+    $account_full_name = 'User';
+    // End of updated code.
 }
 $account_email = (string)($account_user['email'] ?? '');
 // Updated by Shuvo - END

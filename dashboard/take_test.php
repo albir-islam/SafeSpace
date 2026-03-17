@@ -142,12 +142,13 @@ $page_title = htmlspecialchars($test['test_name']);
         }
         
         .test-header {
-            background: linear-gradient(135deg, rgba(20, 184, 166, 0.1), rgba(126, 111, 255, 0.1));
+            background: rgba(240, 247, 244, 0.04);
             border-radius: 16px;
             padding: 32px;
             margin-bottom: 32px;
             text-align: center;
-            border-left: 4px solid var(--primary);
+            border: 1px solid var(--border-soft);
+            border-left: 4px solid var(--accent-primary);
         }
         
         .test-icon {
@@ -158,12 +159,12 @@ $page_title = htmlspecialchars($test['test_name']);
         .test-header h1 {
             font-size: 28px;
             font-weight: 800;
-            color: var(--text);
+            color: var(--text-primary);
             margin: 0 0 8px;
         }
         
         .test-header p {
-            color: var(--muted);
+            color: var(--text-muted);
             margin: 0;
             font-size: 14px;
         }
@@ -182,7 +183,7 @@ $page_title = htmlspecialchars($test['test_name']);
         .progress-bar {
             width: 100%;
             height: 6px;
-            background: rgba(12, 27, 51, 0.08);
+            background: rgba(240, 247, 244, 0.10);
             border-radius: 4px;
             margin-bottom: 32px;
             overflow: hidden;
@@ -190,22 +191,22 @@ $page_title = htmlspecialchars($test['test_name']);
         
         .progress-fill {
             height: 100%;
-            background: linear-gradient(90deg, var(--primary), #3ad0be);
+            background: linear-gradient(90deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.62));
             width: 0%;
             transition: width 0.3s ease;
         }
         
         .questions-form {
-            background: rgba(255, 255, 255, 0.95);
-            border: 1px solid rgba(12, 27, 51, 0.05);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-soft);
             border-radius: 16px;
             padding: 32px;
-            box-shadow: 0 4px 16px rgba(12, 27, 51, 0.06);
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.26);
         }
         
         .question-number {
             font-size: 13px;
-            color: var(--muted);
+            color: var(--text-muted);
             font-weight: 600;
             margin-bottom: 8px;
         }
@@ -213,7 +214,7 @@ $page_title = htmlspecialchars($test['test_name']);
         .question-text {
             font-size: 18px;
             font-weight: 700;
-            color: var(--text);
+            color: var(--text-primary);
             margin-bottom: 24px;
             line-height: 1.5;
         }
@@ -228,16 +229,16 @@ $page_title = htmlspecialchars($test['test_name']);
             display: flex;
             align-items: center;
             padding: 12px 16px;
-            border: 2px solid var(--border-soft, #D8E2DD);
+            border: 2px solid var(--border-soft);
             border-radius: 10px;
             cursor: pointer;
             transition: all 0.2s ease;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
         }
         
         .answer-option:hover {
-            border-color: var(--primary);
-            background: rgba(20, 184, 166, 0.05);
+            border-color: rgba(57, 255, 20, 0.40);
+            background: rgba(240, 247, 244, 0.06);
         }
         
         .answer-option input[type="radio"] {
@@ -245,11 +246,11 @@ $page_title = htmlspecialchars($test['test_name']);
             cursor: pointer;
             width: 18px;
             height: 18px;
-            accent-color: var(--primary);
+            accent-color: var(--accent-primary);
         }
         
         .answer-option input[type="radio"]:checked + label {
-            color: var(--text);
+            color: var(--text-primary);
             font-weight: 600;
         }
         
@@ -257,12 +258,12 @@ $page_title = htmlspecialchars($test['test_name']);
             flex: 1;
             cursor: pointer;
             margin: 0;
-            color: var(--muted);
+            color: var(--text-secondary);
             font-size: 14px;
         }
         
         .answer-option input[type="radio"]:checked ~ .option-label {
-            color: var(--primary);
+            color: var(--accent-primary);
             font-weight: 600;
         }
         
@@ -284,25 +285,25 @@ $page_title = htmlspecialchars($test['test_name']);
         }
         
         .btn-primary {
-            background: linear-gradient(135deg, #14b8a6, #3ad0be);
-            color: white;
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+            color: #071009;
             flex: 1;
-            box-shadow: 0 4px 12px rgba(20, 184, 166, 0.25);
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.26);
         }
         
         .btn-primary:hover {
             transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(20, 184, 166, 0.3);
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.30);
         }
         
         .btn-secondary {
-            background: rgba(12, 27, 51, 0.05);
-            color: #0c1b33;
-            border: 1px solid rgba(12, 27, 51, 0.1);
+            background: rgba(16, 27, 21, 0.68);
+            color: var(--text-primary);
+            border: 1px solid rgba(240, 247, 244, 0.14);
         }
         
         .btn-secondary:hover {
-            background: rgba(12, 27, 51, 0.08);
+            background: rgba(240, 247, 244, 0.08);
         }
         
         .btn:disabled {

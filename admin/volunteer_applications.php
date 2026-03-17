@@ -38,6 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upd->execute();
             $upd->close();
 
+            // Update users table to set user_type to 'volunteer'
+            $usr_upd = $conn->prepare("UPDATE users SET user_type='volunteer', is_active=1 WHERE user_id=?");
+            $usr_upd->bind_param("i", $app['user_id']);
+            $usr_upd->execute();
+            $usr_upd->close();
+
             // Upsert volunteer record
             $check = $conn->prepare("SELECT volunteer_id FROM volunteers WHERE user_id = ?");
             $check->bind_param("i", $app['user_id']);
@@ -94,6 +100,9 @@ $stmt->close();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Volunteer Applications | Admin</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <?php // updated by shuvo starts ?>
+    <link rel="stylesheet" href="../assets/css/admin-ui.css">
+    <?php // updated by shuvo ends ?>
     <style>
         .page { max-width: 1100px; margin: 40px auto; padding: 0 16px; }
         .card { background: var(--bg-card, #F8F9F7); border-radius: 20px; padding: 24px; box-shadow: var(--shadow-sm); }
@@ -107,7 +116,15 @@ $stmt->close();
         .note { color: var(--text-secondary); font-size: 0.9rem; }
     </style>
 </head>
-<body>
+<body class="ss-admin-body">
+<?php
+// updated by shuvo starts
+require_once __DIR__ . '/includes/admin_ui.php';
+ss_admin_ui_body_open('Volunteer Applications', [
+    'adminName' => (string)($_SESSION['admin_name'] ?? ''),
+]);
+// updated by shuvo ends
+?>
     <div class="page">
         <div class="card">
             <h1 style="margin:0 0 12px;">Volunteer Applications</h1>
@@ -178,5 +195,10 @@ $stmt->close();
             </div>
         </div>
     </div>
+<?php
+// updated by shuvo starts
+ss_admin_ui_body_close();
+// updated by shuvo ends
+?>
 </body>
 </html>

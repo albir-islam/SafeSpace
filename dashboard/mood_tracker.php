@@ -5,6 +5,7 @@
  */
 
 require_once '../config/config.php';
+require_once __DIR__ . '/rewards_lib.php';
 
 // Check if user is logged in
 if (!is_logged_in()) {
@@ -23,8 +24,47 @@ $user_id = get_user_id();
 $db = Database::getInstance();
 $conn = $db->getConnection();
 
+// Ensure rewards schema/profile row exists for points & tier display.
+if (function_exists('ss_rewards_ensure_schema')) {
+    ss_rewards_ensure_schema();
+}
+
+// Build a month calendar map: day -> mood emoji (latest entry that day).
+$calendar_year = (int)date('Y');
+$calendar_month = (int)date('n');
+$month_start = date('Y-m-01 00:00:00');
+$month_end = date('Y-m-d 00:00:00', strtotime(date('Y-m-01') . ' +1 month'));
+$month_moods = [];
+
+$cal_stmt = $conn->prepare("
+    SELECT t.d AS d, m.mood_emoji AS mood_emoji
+    FROM (
+        SELECT DATE(logged_at) AS d, MAX(logged_at) AS max_at
+        FROM mood_logs
+        WHERE user_id = ? AND logged_at >= ? AND logged_at < ?
+        GROUP BY DATE(logged_at)
+    ) t
+    JOIN mood_logs m
+      ON m.user_id = ? AND DATE(m.logged_at) = t.d AND m.logged_at = t.max_at
+");
+if ($cal_stmt) {
+    $cal_stmt->bind_param('issi', $user_id, $month_start, $month_end, $user_id);
+    $cal_stmt->execute();
+    $res = $cal_stmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $d = (string)($row['d'] ?? '');
+        if ($d !== '') {
+            $day_num = (int)date('j', strtotime($d));
+            $month_moods[$day_num] = (string)($row['mood_emoji'] ?? '');
+        }
+    }
+    $cal_stmt->close();
+}
+
 // Get current user info
-$user_stmt = $conn->prepare("SELECT username, user_type FROM users WHERE user_id = ?");
+// Start of updated code:
+$user_stmt = $conn->prepare("SELECT full_name, username, user_type FROM users WHERE user_id = ?");
+// End of updated code.
 $user_stmt->bind_param("i", $user_id);
 $user_stmt->execute();
 $user_result = $user_stmt->get_result();
@@ -33,6 +73,7 @@ $user_stmt->close();
 
 // Handle mood submission
 $mood_saved = false;
+$mood_points_awarded = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_mood'])) {
     $mood_level = (int)$_POST['mood_level'] ?? 5;
     $energy_level = (int)$_POST['energy_level'] ?? 3;
@@ -68,12 +109,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_mood'])) {
     
     if ($insert_stmt->execute()) {
         $mood_saved = true;
-        // Award points for mood tracking
-        if (!function_exists('is_professional') || !is_professional()) {
-            $points_stmt = $conn->prepare("UPDATE user_points SET total_points = total_points + 5 WHERE user_id = ?");
-            $points_stmt->bind_param("i", $user_id);
-            $points_stmt->execute();
-            $points_stmt->close();
+        // Award reward points for mood tracking (once per day only).
+        if (function_exists('ss_rewards_grant_action_once_per_day')) {
+            $award_result = ss_rewards_grant_action_once_per_day((int)$user_id, 'mood_tracker_entry', 5, [
+                'module' => 'mood_tracker',
+                'mood_level' => (int)$mood_level,
+            ]);
+            $mood_points_awarded = (bool)($award_result['success'] ?? false) && !(bool)($award_result['already_granted'] ?? false);
+        } elseif (function_exists('ss_rewards_apply_points')) {
+            $award_result = ss_rewards_apply_points((int)$user_id, 'mood_tracker_entry', 5, [
+                'module' => 'mood_tracker',
+                'mood_level' => (int)$mood_level,
+            ]);
+            $mood_points_awarded = (bool)($award_result['success'] ?? false);
         }
     }
     $insert_stmt->close();
@@ -133,13 +181,16 @@ while ($row = $chart_result->fetch_assoc()) {
 }
 $chart_stmt->close();
 
-// Get current user points
-$points_stmt = $conn->prepare("SELECT total_points, tier_level FROM user_points WHERE user_id = ?");
-$points_stmt->bind_param("i", $user_id);
-$points_stmt->execute();
-$points_result = $points_stmt->get_result();
-$user_points = $points_result->fetch_assoc();
-$points_stmt->close();
+// Get current user reward points + tier
+$user_points = [
+    'total_points' => 0,
+    'tier_level' => 'Bronze',
+];
+if (function_exists('ss_rewards_get_user_summary')) {
+    $reward_summary = ss_rewards_get_user_summary((int)$user_id);
+    $user_points['total_points'] = (int)($reward_summary['total_points'] ?? 0);
+    $user_points['tier_level'] = (string)($reward_summary['tier_status'] ?? 'Bronze');
+}
 
 ?>
 <!DOCTYPE html>
@@ -213,6 +264,23 @@ $points_stmt->close();
             align-items: center;
             gap: 10px;
         }
+
+        .mood-calendar-card {
+            background: var(--bg-card, #F8F9F7);
+            border: 1px solid var(--border-soft, #D8E2DD);
+            border-radius: var(--radius-lg);
+            padding: 1.25rem;
+            box-shadow: var(--shadow-sm);
+            margin-bottom: 1.5rem;
+        }
+        .mood-calendar-title { font-weight: 800; color: var(--text-primary); margin: 0 0 10px; display:flex; align-items:center; gap: 10px; }
+        .cal-head { display:grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 6px; margin-bottom: 6px; }
+        .cal-head div { text-align:center; font-size: 12px; color: var(--text-secondary); font-weight: 800; }
+        .cal-grid { display:grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 6px; }
+        .cal-cell { height: 44px; border-radius: 12px; border: 1px solid var(--border-soft, #D8E2DD); background: rgba(127,175,163,.06); display:flex; align-items:center; justify-content:center; font-weight: 900; color: var(--text-primary); }
+        .cal-cell.empty { background: transparent; border: 1px dashed var(--border-soft); color: var(--text-muted); font-weight: 700; }
+        .cal-cell.today { outline: 2px solid rgba(127,175,163,.55); background: rgba(127,175,163,.12); }
+        .cal-cell .emoji { font-size: 22px; }
         
         .modal {
             display: none;
@@ -243,7 +311,7 @@ $points_stmt->close();
         
         .success-message {
             background: rgba(111, 207, 151, 0.15);
-            color: #2d7a4d;
+            color: var(--text-primary);
             padding: 1rem;
             border-radius: var(--radius-sm);
             border-left: 4px solid var(--success);
@@ -276,7 +344,7 @@ $points_stmt->close();
         
         <!-- Header -->
         <div class="dashboard-header">
-            <div class="user-greeting">👋 Welcome, <?php echo htmlspecialchars($user['username']); ?></div>
+            <div class="user-greeting">👋 Welcome, <?php // Start of updated code: ?><?php echo htmlspecialchars(ss_signup_display_name($user['full_name'] ?? null, (int)$user_id, false)); ?><?php // End of updated code. ?></div>
             <p style="opacity: 0.9; margin-bottom: 1rem;">Track your mood and wellbeing journey</p>
             
             <div class="stats-grid">
@@ -301,7 +369,7 @@ $points_stmt->close();
 
         <!-- Success Message -->
         <div class="success-message <?php echo $mood_saved ? 'show' : ''; ?>">
-            ✓ Your mood has been recorded successfully! +5 points earned.
+            ✓ Your mood has been recorded successfully! <?php echo $mood_points_awarded ? '+5 points earned.' : ''; ?>
         </div>
 
         <!-- Main Dashboard Grid -->
@@ -325,7 +393,6 @@ $points_stmt->close();
                                 <label class="mood-option" onclick="selectMood(<?php echo $i; ?>)">
                                     <div class="mood-emoji"><?php echo $emojis[$i-1]; ?></div>
                                     <div class="mood-label"><?php echo $labels[$i-1]; ?></div>
-                                    <input type="hidden" name="mood_level" value="<?php echo $i; ?>" style="display:none;">
                                 </label>
                             <?php endfor; ?>
                         </div>
@@ -433,6 +500,47 @@ $points_stmt->close();
 
             <!-- Right Column: Recent Entries -->
             <div>
+                <div class="mood-calendar-card">
+                    <div class="mood-calendar-title">🗓️ Mood Calendar</div>
+                    <?php
+                        $first_day_ts = strtotime(sprintf('%04d-%02d-01', $calendar_year, $calendar_month));
+                        $days_in_month = (int)date('t', $first_day_ts);
+                        // Monday=1..Sunday=7. We want Mon as first column.
+                        $first_weekday = (int)date('N', $first_day_ts);
+                        $today_day = (int)date('j');
+                        $today_month = (int)date('n');
+                        $today_year = (int)date('Y');
+                        $is_this_month = ($today_year === $calendar_year && $today_month === $calendar_month);
+                        $weekdays = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+                    ?>
+
+                    <div class="cal-head">
+                        <?php foreach ($weekdays as $wd): ?><div><?php echo $wd; ?></div><?php endforeach; ?>
+                    </div>
+                    <div class="cal-grid" aria-label="Mood calendar">
+                        <?php
+                            // leading empty cells
+                            for ($i = 1; $i < $first_weekday; $i++) {
+                                echo '<div class="cal-cell empty" aria-hidden="true"></div>';
+                            }
+
+                            for ($day = 1; $day <= $days_in_month; $day++) {
+                                $emoji = $month_moods[$day] ?? '';
+                                $classes = 'cal-cell';
+                                if ($is_this_month && $day === $today_day) { $classes .= ' today'; }
+                                $label = sprintf('%04d-%02d-%02d', $calendar_year, $calendar_month, $day);
+                                echo '<div class="' . $classes . '" title="' . htmlspecialchars($label) . '">';
+                                if ($emoji !== '') {
+                                    echo '<span class="emoji">' . htmlspecialchars($emoji) . '</span>';
+                                } else {
+                                    echo (int)$day;
+                                }
+                                echo '</div>';
+                            }
+                        ?>
+                    </div>
+                </div>
+
                 <div class="mood-history">
                     <div class="section-title">📋 Recent Entries</div>
 

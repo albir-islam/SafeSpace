@@ -81,17 +81,28 @@ $stmt->close();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Community Volunteer Needs | Admin</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <?php // updated by shuvo starts ?>
+    <link rel="stylesheet" href="../assets/css/admin-ui.css">
+    <?php // updated by shuvo ends ?>
     <style>
         .page { max-width: 1200px; margin: 40px auto; padding: 0 16px; }
-        .card { background: var(--bg-card, #F8F9F7); border-radius: 20px; padding: 24px; box-shadow: var(--shadow-sm); }
-        .item { padding: 16px; border: 1px solid var(--border-soft, #D8E2DD); border-radius: 12px; margin-top: 14px; background: #fff; }
+        .card { background: rgba(16, 27, 21, 0.92); border-radius: 20px; padding: 24px; box-shadow: var(--shadow-sm); border: 1px solid rgba(240, 247, 244, 0.12); }
+        .item { padding: 16px; border: 1px solid rgba(240, 247, 244, 0.12); border-radius: 12px; margin-top: 14px; background: rgba(16, 27, 21, 0.65); }
         .row { display:flex; justify-content: space-between; align-items:flex-start; gap: 10px; flex-wrap: wrap; }
-        .badge { background: rgba(127, 175, 163, 0.18); color: var(--text-primary); padding: 6px 10px; border-radius: 12px; font-weight: 900; font-size: 0.8rem; }
+        .badge { background: rgba(57, 255, 20, 0.12); color: rgba(240, 247, 244, 0.96); padding: 6px 10px; border-radius: 12px; font-weight: 900; font-size: 0.8rem; }
         .muted { color: var(--text-secondary); }
         .actions { display:flex; gap: 8px; flex-wrap: wrap; }
     </style>
 </head>
-<body>
+<body class="ss-admin-body">
+<?php
+// updated by shuvo starts
+require_once __DIR__ . '/includes/admin_ui.php';
+ss_admin_ui_body_open('Community Volunteer Needs', [
+    'adminName' => (string)($_SESSION['admin_name'] ?? ''),
+]);
+// updated by shuvo ends
+?>
     <div class="page">
         <div class="card">
             <div class="row">
@@ -155,5 +166,10 @@ $stmt->close();
 
         </div>
     </div>
+<?php
+// updated by shuvo starts
+ss_admin_ui_body_close();
+// updated by shuvo ends
+?>
 </body>
 </html>

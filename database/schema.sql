@@ -1,7 +1,7 @@
 DROP DATABASE IF EXISTS safe_space_db;
-CREATE DATABASE safe_space_db;
+CREATE DATABASE safe_space_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE safe_space_db;
-
+SET NAMES utf8mb4;
 
 -- 1. ADMINS TABLE
 CREATE TABLE admins (
@@ -18,6 +18,32 @@ CREATE TABLE admins (
     INDEX idx_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Admin audit logs (accountability for admin actions)
+CREATE TABLE admin_audit_logs (
+    audit_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id INT NULL,
+    action VARCHAR(100) NOT NULL,
+    target_type VARCHAR(50) NULL,
+    target_ref VARCHAR(80) NULL,
+    metadata_json JSON NULL,
+    ip_address VARCHAR(64) NULL,
+    user_agent VARCHAR(255) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (admin_id) REFERENCES admins(admin_id) ON DELETE SET NULL,
+    INDEX idx_admin_created (admin_id, created_at),
+    INDEX idx_action_created (action, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Platform settings (key/value store for admin-only configuration)
+CREATE TABLE platform_settings (
+    setting_key VARCHAR(64) PRIMARY KEY,
+    setting_value TEXT NULL,
+    updated_by INT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (updated_by) REFERENCES admins(admin_id) ON DELETE SET NULL,
+    INDEX idx_updated_at (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 2. USERS TABLE (Main user account)
 CREATE TABLE users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -26,6 +52,7 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(100) NULL,
     phone VARCHAR(30) NULL,
+    unique_user_id VARCHAR(20) UNIQUE NULL COMMENT 'Unique identifier for user search (letters from name + numbers)',
     user_type ENUM('patient', 'professional', 'volunteer', 'supporter', 'community_healer') NOT NULL,
     is_anonymous BOOLEAN DEFAULT TRUE,
     is_verified BOOLEAN DEFAULT FALSE,
@@ -44,11 +71,11 @@ CREATE TABLE users (
     reset_token_expiry TIMESTAMP NULL,
     INDEX idx_username (username),
     INDEX idx_email (email),
+    INDEX idx_unique_user_id (unique_user_id),
     INDEX idx_user_type (user_type),
     INDEX idx_is_active (is_active)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Updated by Shuvo - START
 -- 2b. USER HEALTH METRICS (Optional informational data; BMI is calculated, not stored)
 CREATE TABLE user_health_metrics (
     user_id INT PRIMARY KEY,
@@ -60,7 +87,6 @@ CREATE TABLE user_health_metrics (
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
     INDEX idx_updated_at (updated_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
--- Updated by Shuvo - END
 
 -- 3. PROFESSIONALS TABLE (Mental Health Professionals)
 CREATE TABLE professionals (
@@ -89,6 +115,19 @@ CREATE TABLE professionals (
     INDEX idx_verification_status (verification_status),
     INDEX idx_specialization (specialization),
     INDEX idx_is_accepting (is_accepting_patients)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 3a. PROFESSIONAL AVAILABILITY (Day + Time Slots)
+CREATE TABLE professional_availability (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    professional_id INT NOT NULL COMMENT 'References users.user_id for professional accounts',
+    day_of_week TINYINT NOT NULL COMMENT '1=Mon ... 7=Sun',
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (professional_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    UNIQUE KEY uq_prof_slot (professional_id, day_of_week, start_time, end_time),
+    INDEX idx_prof_day (professional_id, day_of_week)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 3b. PROFESSIONAL SESSIONS TABLE (Scheduling & Session Management)
@@ -171,13 +210,24 @@ CREATE TABLE notifications (
     notification_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     type VARCHAR(50) NOT NULL COMMENT 'volunteer_submitted, volunteer_approved, volunteer_declined, etc.',
+    category ENUM('system','announcement','direct_message') NOT NULL DEFAULT 'system' COMMENT 'system|announcement|direct_message',
+    batch_id VARCHAR(64) NULL COMMENT 'Groups a broadcast/bulk send into a single campaign',
+    priority ENUM('low','medium','high') NOT NULL DEFAULT 'low',
+    is_important BOOLEAN NOT NULL DEFAULT FALSE,
+    scheduled_at DATETIME NULL,
+    expires_at DATETIME NULL,
+    sent_by_admin_id INT NULL,
     title VARCHAR(150) NOT NULL,
     message TEXT NOT NULL,
     is_read BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     read_at TIMESTAMP NULL,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (sent_by_admin_id) REFERENCES admins(admin_id) ON DELETE SET NULL,
     INDEX idx_user_read (user_id, is_read),
+    INDEX idx_category_read (category, is_read),
+    INDEX idx_batch (batch_id),
+    INDEX idx_schedule (scheduled_at, expires_at),
     INDEX idx_type (type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -223,6 +273,22 @@ CREATE TABLE activity_log (
     INDEX idx_activity_type (activity_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 7b. USER PRESENCE TABLE (Real-time active users tracking)
+CREATE TABLE user_presence (
+    presence_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    session_id VARCHAR(128) NOT NULL,
+    first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_activity TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_path VARCHAR(255) NULL,
+    ip_address VARCHAR(45) NULL,
+    user_agent VARCHAR(255) NULL,
+    UNIQUE KEY uq_session (session_id),
+    INDEX idx_last_activity (last_activity),
+    INDEX idx_user_last_activity (user_id, last_activity),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 8. MOOD LOGS TABLE (Mood Tracking)
 CREATE TABLE mood_logs (
     mood_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -242,6 +308,85 @@ CREATE TABLE mood_logs (
     INDEX idx_mood_level (mood_level)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 8b. KIDS SECTION TABLES (Separate from main user accounts)
+CREATE TABLE kids_accounts (
+    kids_account_id INT AUTO_INCREMENT PRIMARY KEY,
+    parent_user_id INT NOT NULL,
+    username VARCHAR(50) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_login TIMESTAMP NULL,
+    UNIQUE KEY uq_kids_username (username),
+    UNIQUE KEY uq_parent_account (parent_user_id),
+    INDEX idx_parent (parent_user_id),
+    FOREIGN KEY (parent_user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE kids_children (
+    child_id INT AUTO_INCREMENT PRIMARY KEY,
+    kids_account_id INT NOT NULL,
+    child_name VARCHAR(80) NOT NULL,
+    child_age INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_kids_account (kids_account_id),
+    FOREIGN KEY (kids_account_id) REFERENCES kids_accounts(kids_account_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE kids_mood_logs (
+    kids_mood_id INT AUTO_INCREMENT PRIMARY KEY,
+    child_id INT NOT NULL,
+    mood_key VARCHAR(30) NOT NULL,
+    mood_label VARCHAR(50) NOT NULL,
+    mood_emoji VARCHAR(10) NOT NULL,
+    notes TEXT NULL,
+    logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_child_logged (child_id, logged_at),
+    FOREIGN KEY (child_id) REFERENCES kids_children(child_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE kids_blog_posts (
+    kids_post_id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    is_published BOOLEAN DEFAULT TRUE,
+    INDEX idx_created (created_at),
+    INDEX idx_published (is_published)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE kids_specialists (
+    kids_specialist_id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(120) NOT NULL,
+    specialization VARCHAR(120) NOT NULL,
+    bio TEXT NULL,
+    location VARCHAR(120) NULL,
+    contact_email VARCHAR(120) NULL,
+    phone VARCHAR(50) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_spec (specialization)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE kids_games (
+    game_id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    description VARCHAR(255) NULL,
+    difficulty_level INT NOT NULL DEFAULT 1,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_active (is_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE kids_game_scores (
+    score_id INT AUTO_INCREMENT PRIMARY KEY,
+    child_id INT NOT NULL,
+    game_id INT NOT NULL,
+    score INT NOT NULL,
+    achieved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_game_score (game_id, score),
+    INDEX idx_child_game (child_id, game_id),
+    FOREIGN KEY (child_id) REFERENCES kids_children(child_id) ON DELETE CASCADE,
+    FOREIGN KEY (game_id) REFERENCES kids_games(game_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 9. COMMUNITY HEALERS TABLE
 CREATE TABLE community_healers (
@@ -302,7 +447,6 @@ CREATE TABLE forum_replies (
     INDEX idx_is_helpful (is_helpful_marked)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Updated by Shuvo - START
 -- 11A. NESTED REPLIES UNDER FORUM COMMENTS (replies to forum_replies)
 CREATE TABLE forum_comment_replies (
     comment_reply_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -318,7 +462,6 @@ CREATE TABLE forum_comment_replies (
     INDEX idx_parent_created (parent_reply_id, created_at),
     INDEX idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
--- Updated by Shuvo - END
 
 -- 12. FORUM POST REACTIONS TABLE (LinkedIn-style reactions)
 CREATE TABLE forum_post_reactions (
@@ -333,9 +476,6 @@ CREATE TABLE forum_post_reactions (
     FOREIGN KEY (post_id) REFERENCES forum_posts(post_id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Updated by Shuvo - START
--- 12A. COMMUNITY SYSTEM (Admin-reviewed, safety-focused, forum-like spaces)
 
 -- Community creation requests (pending -> approved/declined by admin)
 CREATE TABLE community_requests (
@@ -397,8 +537,6 @@ CREATE TABLE community_members (
     INDEX idx_role (community_id, role),
     INDEX idx_joined (community_id, joined_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Community join requests (member access is granted only after approval)
  
 -- Community posts
 CREATE TABLE community_posts (
@@ -509,6 +647,81 @@ CREATE TABLE community_reports (
     INDEX idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Unified content reports (Forum + Community) for admin moderation
+CREATE TABLE content_reports (
+    report_id INT AUTO_INCREMENT PRIMARY KEY,
+    content_type ENUM('forum_post','forum_reply','forum_comment_reply','community_post','community_comment','community_reply') NOT NULL,
+    content_id INT NOT NULL,
+    community_id INT NULL,
+    reporter_user_id INT NOT NULL,
+    reported_user_id INT NULL,
+    category ENUM(
+        'spam_misleading',
+        'not_supportive',
+        'hate_harassment',
+        'misinformation',
+        'self_harm',
+        'sexual_inappropriate',
+        'violent_abusive',
+        'privacy_violation',
+        'other'
+    ) NOT NULL,
+    other_explanation TEXT NULL,
+    additional_context TEXT NULL,
+    priority ENUM('low','medium','high','urgent') NOT NULL DEFAULT 'medium',
+    status ENUM('pending','reviewed','action_taken','dismissed') DEFAULT 'pending',
+    reviewed_by INT NULL COMMENT 'Admin ID',
+    reviewed_at TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_reporter_content (reporter_user_id, content_type, content_id),
+    INDEX idx_status_created (status, created_at),
+    INDEX idx_content (content_type, content_id),
+    INDEX idx_reported_user (reported_user_id, created_at),
+    INDEX idx_community (community_id, created_at),
+    FOREIGN KEY (reporter_user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (reported_user_id) REFERENCES users(user_id) ON DELETE SET NULL,
+    FOREIGN KEY (reviewed_by) REFERENCES admins(admin_id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Admin actions taken on a reported content item (history)
+CREATE TABLE content_report_actions (
+    action_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    content_type ENUM('forum_post','forum_reply','forum_comment_reply','community_post','community_comment','community_reply') NOT NULL,
+    content_id INT NOT NULL,
+    community_id INT NULL,
+    admin_id INT NULL,
+    action ENUM('status_update','delete_content','flag_content','set_priority','dismiss','note','escalate_crisis') NOT NULL,
+    from_status ENUM('pending','reviewed','action_taken','dismissed') NULL,
+    to_status ENUM('pending','reviewed','action_taken','dismissed') NULL,
+    priority ENUM('low','medium','high','urgent') NULL,
+    notes TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (admin_id) REFERENCES admins(admin_id) ON DELETE SET NULL,
+    INDEX idx_content (content_type, content_id, community_id, created_at),
+    INDEX idx_admin_created (admin_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Crisis escalation queue (admin-only triage; no public exposure)
+CREATE TABLE crisis_escalations (
+    escalation_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    content_type ENUM('forum_post','forum_reply','forum_comment_reply','community_post','community_comment','community_reply') NOT NULL,
+    content_id INT NOT NULL,
+    community_id INT NULL,
+    source ENUM('content_report','manual') NOT NULL DEFAULT 'content_report',
+    risk_level ENUM('low','medium','high','critical') NOT NULL DEFAULT 'high',
+    status ENUM('open','in_progress','resolved') NOT NULL DEFAULT 'open',
+    assigned_to INT NULL COMMENT 'Admin ID',
+    admin_notes TEXT NULL,
+    resolved_at TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (assigned_to) REFERENCES admins(admin_id) ON DELETE SET NULL,
+    UNIQUE KEY uq_crisis_item (content_type, content_id, community_id),
+    INDEX idx_status_created (status, created_at),
+    INDEX idx_assigned (assigned_to, status, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Creator requests for community volunteer support (admin reviewed)
 CREATE TABLE community_volunteer_needs (
     need_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -549,16 +762,12 @@ CREATE TABLE community_volunteer_applications (
     INDEX idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Updated by Shuvo - END
-
 -- Insert default admin account
 -- Password: Admin@123 (hashed with bcrypt)
 INSERT INTO admins (username, email, password_hash, full_name, role, is_active) 
 VALUES 
     ('admin', 'admin@safespace.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'System Administrator', 'super_admin', TRUE),
     ('moderator1', 'moderator@safespace.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Content Moderator', 'moderator', TRUE);
-
--- 13. BLOG TABLES (No anonymous blogging)
 
 -- Blog Posts Table
 CREATE TABLE blog_posts (
@@ -607,8 +816,6 @@ CREATE TABLE blog_post_reactions (
     FOREIGN KEY (blog_id) REFERENCES blog_posts(blog_id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- MENTAL HEALTH TEST SUITE TABLES
 
 -- Test Definitions Table
 CREATE TABLE mental_health_tests (
@@ -759,10 +966,6 @@ END//
 
 DELIMITER ;
 
--- DEVELOPMENT SEED DATA (Dummy Content)
--- Password for all dummy users: password
--- NOTE: Importing this schema DROPS and recreates safe_space_db.
-
 INSERT INTO users (username, email, password_hash, full_name, user_type, is_anonymous, is_verified, is_active, bio, country, timezone)
 VALUES
 ('ava_patient', 'ava.patient@example.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Ava Patel', 'patient', TRUE, TRUE, TRUE, 'Trying to build steadier routines and ask for help sooner.', 'US', 'UTC'),
@@ -777,9 +980,6 @@ SELECT u.user_id, 'Dr. Faye Morgan', 'Cognitive Behavioral Therapy (CBT)', 'LIC-
 FROM users u
 WHERE u.username = 'dr_faye'
 LIMIT 1;
-
--- Dummy communities + posts (for UI preview)
--- NOTE: These are approved communities so they show up immediately.
 
 INSERT IGNORE INTO communities (
     creator_user_id, name, focus_tag, sensitivity_level, allow_anonymous_posts,
@@ -875,7 +1075,7 @@ SELECT u.user_id,
        'approved', (NOW() - INTERVAL 11 DAY)
 FROM users u WHERE u.username = 'liam_patient';
 
--- Creator membership rows
+-- membership rows
 INSERT IGNORE INTO community_members (community_id, user_id, role, join_reason)
 SELECT c.community_id, u.user_id, 'creator', 'Seed creator'
 FROM communities c JOIN users u ON u.username = 'sam_volunteer'
@@ -901,7 +1101,7 @@ SELECT c.community_id, u.user_id, 'creator', 'Seed creator'
 FROM communities c JOIN users u ON u.username = 'ava_patient'
 WHERE c.name IN ('Social Anxiety Practice');
 
--- Make common demo users members so posts are visible after login
+-- common demo users members so posts are visible after login
 INSERT IGNORE INTO community_members (community_id, user_id, role, join_reason)
 SELECT c.community_id, u.user_id, 'member', 'Seed member'
 FROM communities c
@@ -1307,5 +1507,3 @@ SELECT u.user_id, 'Professional Insights', 'A calmer way to set boundaries',
 'Use a clear, respectful boundary plus a brief reason: “I can’t take calls after 9pm because I’m protecting sleep.” Then offer an alternative time when possible.',
 TRUE, 'published', (NOW() - INTERVAL 1 DAY)
 FROM users u WHERE u.username = 'dr_faye' LIMIT 1;
-
-

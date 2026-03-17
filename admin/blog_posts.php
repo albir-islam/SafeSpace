@@ -78,8 +78,13 @@ if ($stmt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blog Posts | Admin</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <?php // updated by shuvo starts ?>
+    <link rel="stylesheet" href="../assets/css/admin-ui.css">
+    <?php // updated by shuvo ends ?>
     <style>
-        body { background: var(--light-bg); padding: 24px; }
+        /* updated by shuvo starts */
+        body { margin: 0; }
+        /* updated by shuvo ends */
         .page { max-width: 1200px; margin: 0 auto; }
         .card { background: var(--bg-card, #F8F9F7); border-radius: 20px; padding: 20px; box-shadow: var(--shadow-sm); }
         .toolbar { display:flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0; }
@@ -98,7 +103,15 @@ if ($stmt) {
         input[type="text"], select { padding: 10px; border: 2px solid var(--border-soft, #D8E2DD); border-radius: 12px; }
     </style>
 </head>
-<body>
+<body class="ss-admin-body">
+<?php
+// updated by shuvo starts
+require_once __DIR__ . '/includes/admin_ui.php';
+ss_admin_ui_body_open('Blog Posts', [
+    'adminName' => (string)($_SESSION['admin_name'] ?? ''),
+]);
+// updated by shuvo ends
+?>
     <div class="page">
         <div class="card">
             <div style="display:flex; justify-content: space-between; align-items:center; gap: 12px; flex-wrap: wrap;">
@@ -187,5 +200,10 @@ if ($stmt) {
             </div>
         </div>
     </div>
+<?php
+// updated by shuvo starts
+ss_admin_ui_body_close();
+// updated by shuvo ends
+?>
 </body>
 </html>

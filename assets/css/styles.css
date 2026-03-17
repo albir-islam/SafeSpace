@@ -6,45 +6,80 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap');
 
 :root {
-    /* Refined Color Palette - Calm Mint Theme */
-    --bg-page: #BFDCD2;              /* page background */
-    --bg-primary: #BFDCD2;           /* soft mint background */
-    --bg-surface: #F3F5F2;           /* soft off-white surface */
-    --bg-card: #F8F9F7;              /* slightly lighter card */
-    --accent-primary: #7FAFA3;       /* calm muted green */
-    --accent-soft: #9FBFB6;          /* softer accent */
-    --border-soft: #D8E2DD;
-    
-    /* Primary Color Palette - mapped to new theme */
-    --primary-color: #7FAFA3;        /* accent primary */
-    --primary-dark: #6A9A8E;         /* darker accent */
-    --primary-light: #9FBFB6;        /* lighter accent */
-    
-    /* Secondary Colors */
-    --secondary-color: #5F7F7A;      /* muted teal */
-    --accent-color: #9FBFB6;         /* soft accent */
-    --accent-warm: #7FAFA3;          /* calm accent */
-    
-    /* Neutral Colors */
-    --white: #F8F9F7;
-    --light-bg: #F3F5F2;
-    --light-gray: #D8E2DD;
-    --medium-gray: #5F7F7A;
-    --dark-gray: #243B3B;
-    --text-primary: #243B3B;
-    --text-secondary: #5F7F7A;
-    
-    /* Status Colors */
-    --success: #22c55e;
-    --warning: #f59e0b;
-    --error: #ef4444;
-    --info: #3b82f6;
-    
-    /* Shadows and Effects */
-    --shadow-sm: 0 6px 16px rgba(12, 27, 51, 0.08);
-    --shadow-md: 0 12px 28px rgba(12, 27, 51, 0.12);
-    --shadow-lg: 0 18px 48px rgba(12, 27, 51, 0.18);
-    --shadow-glow: 0 0 24px rgba(20, 184, 166, 0.35);
+     /* =============================================
+         SAFE SPACE PREMIUM DARK THEME
+         Deep charcoal/green base + neon green accent
+         ============================================= */
+
+     /* Typography */
+     --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+     --font-heading: 'DM Sans', 'Poppins', system-ui, -apple-system, sans-serif;
+
+    /* Core colors (calm dark green, clean contrast) */
+    --bg-page: #07110D;
+    --bg-primary: #07110D;
+    --bg-surface: #0B1812;
+    --bg-card: rgba(16, 27, 21, 0.92);
+    --bg-soft: rgba(16, 27, 21, 0.62);
+
+    /* Text hierarchy */
+    --text-primary: rgba(240, 247, 244, 0.96);
+    --text-secondary: rgba(240, 247, 244, 0.78);
+    --text-muted: rgba(240, 247, 244, 0.60);
+
+     /* Accent (neon) */
+     --accent-primary: #39FF14;
+    --accent-soft: rgba(57, 255, 20, 0.10);
+     --accent-warm: #39FF14;
+
+        /* Legacy page-local token mapping (prevents older inline styles from reintroducing old palette) */
+        --primary: var(--accent-primary);
+        --primary-dark: rgba(57, 255, 20, 0.72);
+        --text: var(--text-primary);
+        --muted: var(--text-muted);
+        --bg: var(--bg-primary);
+        --card: var(--bg-card);
+        --border: var(--border-soft);
+        --shell: var(--shell-bg);
+        --sage: var(--accent-primary);
+        --teal: rgba(57, 255, 20, 0.72);
+
+    /* Shell (Topbar + Sidebar) — same tone everywhere */
+    --shell-bg-solid: #08130F;
+    --shell-bg: #08130F;
+    --shell-border: rgba(240, 247, 244, 0.12);
+    --shell-text: rgba(240, 247, 244, 0.92);
+    --shell-text-muted: rgba(240, 247, 244, 0.72);
+    --shell-hover: rgba(240, 247, 244, 0.06);
+    --shell-active: rgba(57, 255, 20, 0.12);
+
+     /* Borders */
+    --border-soft: rgba(240, 247, 244, 0.14);
+
+     /* Legacy token mapping (keep existing UI working) */
+     --primary-color: #0B1210;
+     --primary-dark: #070B09;
+     --primary-light: #121C17;
+     --secondary-color: #0A110E;
+     --accent-color: var(--accent-primary);
+
+    --white: rgba(240, 247, 244, 0.96);
+    --light-bg: rgba(16, 27, 21, 0.72);
+    --light-gray: rgba(240, 247, 244, 0.10);
+    --medium-gray: rgba(240, 247, 244, 0.55);
+     --dark-gray: #070B09;
+
+     /* Status colors (dark-friendly) */
+     --success: #39FF14;
+     --warning: #F6C945;
+     --error: #FF4D6D;
+     --info: #55D6FF;
+
+    /* Shadows and Effects (gentle separation, no heavy glow) */
+    --shadow-sm: 0 10px 22px rgba(0, 0, 0, 0.20);
+    --shadow-md: 0 18px 40px rgba(0, 0, 0, 0.28);
+    --shadow-lg: 0 26px 70px rgba(0, 0, 0, 0.36);
+    --shadow-glow: 0 0 0 1px rgba(57, 255, 20, 0.14);
     
     /* Border Radius */
     --radius-sm: 10px;
@@ -81,14 +116,74 @@ html {
 }
 
 body {
-    font-family: 'Inter', 'DM Sans', 'Poppins', system-ui, -apple-system, sans-serif;
-    background: var(--bg-primary);
+    font-family: var(--font-body);
+    background: linear-gradient(180deg, #0A1912 0%, #07110D 55%, #06100C 100%);
     color: var(--text-primary);
     line-height: 1.6;
     min-height: 100vh;
     overflow-x: hidden;
     position: relative;
     margin: 0;
+}
+
+/* Subtle premium background (avoid kids/admin scopes) */
+body:not(.kids-auth-bg):not(.kids-app-bg):not(.ss-admin-body) {
+    background-image:
+        radial-gradient(700px 360px at 18% 10%, rgba(57, 255, 20, 0.06), rgba(57, 255, 20, 0.0) 60%),
+        radial-gradient(720px 400px at 82% 18%, rgba(240, 247, 244, 0.04), rgba(240, 247, 244, 0.0) 64%),
+        linear-gradient(180deg, #0A1912 0%, #07110D 55%, #06100C 100%);
+    background-attachment: fixed;
+}
+
+h1, h2, h3 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+}
+
+h1 { letter-spacing: -0.028em; }
+h2 { letter-spacing: -0.024em; }
+h3 { letter-spacing: -0.018em; }
+
+/* Links: readable by default, accent on interaction */
+a { color: var(--text-secondary); }
+a:hover { color: var(--accent-primary); }
+
+::selection { background: rgba(57, 255, 20, 0.22); }
+
+:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(57, 255, 20, 0.18), 0 0 0 1px rgba(57, 255, 20, 0.12) inset;
+    border-radius: 10px;
+}
+
+/* ================================================
+   LINK STYLES
+   ================================================ */
+
+a {
+    text-decoration: none;
+    text-decoration-color: rgba(240, 247, 244, 0.35);
+    text-underline-offset: 2px;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+a:focus-visible {
+    outline: 2px solid rgba(57, 255, 20, 0.20);
+    outline-offset: 2px;
+    border-radius: 8px;
+}
+
+/* ================================================
+   REACTIONS (ensure readable text on dark theme)
+   ================================================ */
+
+.reaction-trigger,
+.reaction-trigger .active-reaction-label,
+.post-action {
+    color: var(--text-primary);
 }
 
 /* ================================================
@@ -113,21 +208,7 @@ body {
     height: 18px !important;
 }
 
-/* Animated Background Particles */
-body::before {
-    content: '';
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background:
-        radial-gradient(circle at 15% 20%, rgba(127, 175, 163, 0.08), transparent 30%),
-        radial-gradient(circle at 85% 25%, rgba(95, 127, 122, 0.08), transparent 32%),
-        radial-gradient(circle at 55% 75%, rgba(159, 191, 182, 0.08), transparent 34%);
-    pointer-events: none;
-    z-index: 0;
-}
+/* Removed foggy particle overlay for clarity */
 
 /* ================================================
    CONTAINER AND LAYOUT
@@ -174,8 +255,8 @@ body::before {
     left: 0;
     right: 0;
     height: 6px;
-    background: linear-gradient(90deg, var(--accent-primary), var(--accent-soft), var(--accent-primary));
-    opacity: 0.8;
+    background: linear-gradient(90deg, rgba(240, 247, 244, 0.18), rgba(57, 255, 20, 0.16), rgba(240, 247, 244, 0.18));
+    opacity: 0.65;
 }
 
 /* ================================================
@@ -312,7 +393,7 @@ body::before {
 }
 
 .password-toggle:hover {
-    color: var(--primary-color);
+    color: var(--accent-primary);
 }
 
 /* ================================================
@@ -331,11 +412,20 @@ body::before {
     text-align: center;
     text-decoration: none;
     font-family: inherit;
+    color: inherit;
+}
+
+/* Safety: prevent accidental inherited transparent text-fill on buttons */
+.btn,
+button,
+input[type="submit"],
+input[type="button"] {
+    -webkit-text-fill-color: currentColor;
 }
 
 .btn-primary {
-    background: var(--accent-primary);
-    color: #FFFFFF;
+    background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+    color: #071009;
     box-shadow: var(--shadow-sm);
 }
 
@@ -354,13 +444,55 @@ body::before {
 }
 
 .btn-secondary {
-    background: transparent;
-    color: var(--accent-primary);
-    border: 2px solid var(--accent-primary);
+    background: rgba(16, 27, 21, 0.68);
+    color: var(--text-primary);
+    border: 1px solid rgba(240, 247, 244, 0.14);
+    backdrop-filter: none;
 }
 
 .btn-secondary:hover {
-    background: rgba(127, 175, 163, 0.12);
+    background: rgba(240, 247, 244, 0.08);
+    box-shadow: var(--shadow-sm);
+}
+
+.btn-ghost {
+    background: rgba(18, 28, 23, 0.40);
+    color: var(--text-primary);
+    border: 1px solid var(--border-soft);
+}
+
+.btn-ghost:hover {
+    background: rgba(235, 244, 239, 0.08);
+}
+
+/* Enforce consistent dark surfaces across dashboard pages (overrides many page-local <style> rules) */
+body:not(.kids-auth-bg):not(.kids-app-bg) .card,
+body:not(.kids-auth-bg):not(.kids-app-bg) .settings-card,
+body:not(.kids-auth-bg):not(.kids-app-bg) .post-card,
+body:not(.kids-auth-bg):not(.kids-app-bg) .modal-dialog,
+body:not(.kids-auth-bg):not(.kids-app-bg) .pro-modal-shell,
+body:not(.kids-auth-bg):not(.kids-app-bg) .members-card {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-soft) !important;
+    box-shadow: var(--shadow-sm) !important;
+    color: var(--text-primary) !important;
+}
+
+body:not(.kids-auth-bg):not(.kids-app-bg) input,
+body:not(.kids-auth-bg):not(.kids-app-bg) select,
+body:not(.kids-auth-bg):not(.kids-app-bg) textarea {
+    background: rgba(16, 27, 21, 0.78) !important;
+    border: 1px solid rgba(240, 247, 244, 0.16) !important;
+    color: var(--text-primary) !important;
+}
+
+body:not(.kids-auth-bg):not(.kids-app-bg) input::placeholder,
+body:not(.kids-auth-bg):not(.kids-app-bg) textarea::placeholder {
+    color: rgba(240, 247, 244, 0.50) !important;
+}
+
+body:not(.kids-auth-bg):not(.kids-app-bg) label {
+    color: var(--text-secondary) !important;
 }
 
 .btn:disabled {
@@ -393,13 +525,13 @@ body::before {
 .role-card:hover {
     border-color: var(--accent-soft);
     transform: translateY(-4px);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--shadow-sm);
 }
 
 .role-card.active {
     border-color: var(--accent-primary);
-    background: rgba(127, 175, 163, 0.08);
-    box-shadow: 0 0 24px rgba(127, 175, 163, 0.2);
+    background: rgba(57, 255, 20, 0.06);
+    box-shadow: var(--shadow-sm);
 }
 
 .role-icon {
@@ -714,7 +846,7 @@ body::before {
 
 .mood-selector {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(50px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
     gap: 10px;
     margin-bottom: var(--spacing-md);
 }
@@ -723,17 +855,26 @@ body::before {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     cursor: pointer;
     padding: 10px;
     border-radius: var(--radius-sm);
     transition: all var(--transition-normal);
     border: 2px solid transparent;
+    height: 100%;
+    min-height: 96px;
 }
 
 .mood-emoji {
     font-size: 2.5rem;
     margin-bottom: 5px;
     transition: transform var(--transition-normal);
+    line-height: 1;
+    width: 2.6rem;
+    height: 2.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .mood-label {
@@ -741,6 +882,11 @@ body::before {
     color: var(--text-secondary);
     text-align: center;
     font-weight: 500;
+    line-height: 1.15;
+    min-height: 2.3em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .mood-option:hover {
@@ -776,11 +922,15 @@ body::before {
     margin-bottom: 8px;
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 10px;
 }
 
 .slider-value {
-    color: var(--primary-color);
+    color: var(--accent-primary);
     font-weight: 700;
+    min-width: 3ch;
+    text-align: right;
 }
 
 .mood-slider {
@@ -955,7 +1105,7 @@ body::before {
 
 .mood-stat-value {
     font-weight: 700;
-    color: var(--primary-color);
+    color: var(--accent-primary);
 }
 
 .mood-chart {

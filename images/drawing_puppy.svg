@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <!-- Kid's drawing style - simple and sketchy -->
+  <defs>
+    <filter id="crayon">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2"/>
+    </filter>
+  </defs>
+  
+  <!-- Background (paper) -->
+  <rect width="300" height="400" fill="#FFFEF0"/>
+  
+  <!-- Body (rough circle) -->
+  <ellipse cx="150" cy="220" rx="60" ry="75" fill="#FFD7A0" stroke="#8B5A00" stroke-width="3" filter="url(#crayon)"/>
+  
+  <!-- Head (rough circle) -->
+  <circle cx="150" cy="130" r="45" fill="#FFD7A0" stroke="#8B5A00" stroke-width="3" filter="url(#crayon)"/>
+  
+  <!-- Ears (asymmetric) -->
+  <ellipse cx="120" cy="100" rx="18" ry="30" fill="#D2935E" stroke="#8B5A00" stroke-width="3" filter="url(#crayon)"/>
+  <ellipse cx="180" cy="105" rx="20" ry="28" fill="#D2935E" stroke="#8B5A00" stroke-width="3" filter="url(#crayon)"/>
+  
+  <!-- Eyes (simple dots) -->
+  <circle cx="135" cy="125" r="6" fill="#000"/>
+  <circle cx="165" cy="125" r="6" fill="#000"/>
+  
+  <!-- Nose (triangle) -->
+  <path d="M 150 135 L 145 145 L 155 145 Z" fill="#000"/>
+  
+  <!-- Smile -->
+  <path d="M 140 150 Q 150 160 160 150" stroke="#000" stroke-width="3" fill="none" stroke-linecap="round"/>
+  
+  <!-- Tail (curved line) -->
+  <path d="M 205 230 Q 230 200 240 220" stroke="#8B5A00" stroke-width="4" fill="none" stroke-linecap="round"/>
+  
+  <!-- Paws/legs (simple lines) -->
+  <line x1="130" y1="290" x2="130" y2="330" stroke="#8B5A00" stroke-width="5" stroke-linecap="round"/>
+  <line x1="170" y1="290" x2="170" y2="330" stroke="#8B5A00" stroke-width="5" stroke-linecap="round"/>
+  
+  <!-- Paw pads -->
+  <circle cx="130" cy="335" r="8" fill="#D2935E"/>
+  <circle cx="170" cy="335" r="8" fill="#D2935E"/>
+</svg>

@@ -7,76 +7,46 @@ if (!is_logged_in()) {
 
 check_session_timeout();
 
+// Refresh user session data in case role/type changed (e.g., volunteer approval)
+if (function_exists('refresh_user_session_from_db')) {
+    refresh_user_session_from_db();
+}
+
 $user_id = get_user_id();
 $db = Database::getInstance();
 $conn = $db->getConnection();
 
 $is_professional_user = function_exists('is_professional') && is_professional();
+
+// Professionals should manage their workflow in Client Requests.
+if ($is_professional_user) {
+    redirect('client_requests.php');
+}
+if (function_exists('ensure_professionals_table')) {
+    ensure_professionals_table();
+}
+if (function_exists('seed_professionals_demo_data_if_empty')) {
+    seed_professionals_demo_data_if_empty();
+}
 if (function_exists('ensure_professional_sessions_table')) {
     ensure_professional_sessions_table();
 }
 
 $is_emergency_mode = (!$is_professional_user && isset($_GET['emergency']) && (string)$_GET['emergency'] === '1');
 
-// Client -> request a session with a professional (creates a request record).
+// Client -> start booking flow
 if (!$is_professional_user && isset($_GET['request_session'])) {
     $pro_user_id = (int)($_GET['request_session'] ?? 0);
     if ($pro_user_id > 0) {
-        $check = $conn->prepare("SELECT is_accepting_patients FROM professionals WHERE user_id = ? LIMIT 1");
-        $check->bind_param('i', $pro_user_id);
-        $check->execute();
-        $row = $check->get_result()->fetch_assoc();
-        $check->close();
-
-        $accepting = (int)($row['is_accepting_patients'] ?? 0);
-        if ($accepting !== 1) {
-            set_flash_message('error', 'This professional is not currently accepting new clients.');
-            redirect('professionals.php');
-        }
-
-        $alias = function_exists('professional_client_alias') ? professional_client_alias((int)$user_id) : ('Client-' . (int)$user_id);
-        $insert = $conn->prepare("INSERT INTO professional_sessions (professional_user_id, client_user_id, client_alias, status) VALUES (?, ?, ?, 'requested')");
-        if ($insert) {
-            $insert->bind_param('iis', $pro_user_id, $user_id, $alias);
-            $insert->execute();
-            $insert->close();
-        }
-
-        set_flash_message('success', 'Session request submitted. The professional will review it.');
-        redirect('professionals.php');
+        redirect('book_session.php?professional_id=' . $pro_user_id);
     }
 }
 
-// Client -> request emergency help from a professional (creates a critical request record).
+// Client -> start booking flow (emergency prefill)
 if (!$is_professional_user && isset($_GET['request_emergency'])) {
     $pro_user_id = (int)($_GET['request_emergency'] ?? 0);
     if ($pro_user_id > 0) {
-        $check = $conn->prepare("SELECT is_accepting_patients FROM professionals WHERE user_id = ? LIMIT 1");
-        $check->bind_param('i', $pro_user_id);
-        $check->execute();
-        $row = $check->get_result()->fetch_assoc();
-        $check->close();
-
-        $accepting = (int)($row['is_accepting_patients'] ?? 0);
-        if ($accepting !== 1) {
-            set_flash_message('error', 'This professional is not currently accepting new clients.');
-            redirect('professionals.php?emergency=1');
-        }
-
-        $alias = function_exists('professional_client_alias') ? professional_client_alias((int)$user_id) : ('Client-' . (int)$user_id);
-        $primary_concern = 'Emergency support request';
-        $risk_level = 'critical';
-        $is_emergency = 1;
-
-        $insert = $conn->prepare("INSERT INTO professional_sessions (professional_user_id, client_user_id, client_alias, status, primary_concern, risk_level, is_emergency) VALUES (?, ?, ?, 'requested', ?, ?, ?)");
-        if ($insert) {
-            $insert->bind_param('iisssi', $pro_user_id, $user_id, $alias, $primary_concern, $risk_level, $is_emergency);
-            $insert->execute();
-            $insert->close();
-        }
-
-        set_flash_message('success', 'Emergency request submitted. If you are in immediate danger, call your local emergency number now.');
-        redirect('professionals.php?emergency=1');
+        redirect('book_session.php?professional_id=' . $pro_user_id . '&risk_level=critical&primary_concern=' . urlencode('Emergency support request'));
     }
 }
 
@@ -128,7 +98,7 @@ if ($is_professional_user && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_PO
 
 // Database-backed professionals
 $professionals = [];
-$prof_stmt = $conn->prepare("SELECT p.user_id AS id, p.full_name AS name, p.specialization, p.consultation_fee AS fee, p.verification_status, p.is_accepting_patients FROM professionals p JOIN users u ON u.user_id = p.user_id WHERE u.user_type = 'professional' AND u.is_active = 1 ORDER BY (p.verification_status = 'verified') DESC, p.full_name ASC");
+$prof_stmt = $conn->prepare("SELECT p.user_id AS id, p.full_name AS name, p.specialization, p.bio, p.works_with_kids, p.consultation_fee AS fee, p.years_of_experience, p.languages, p.verification_status, p.is_accepting_patients FROM professionals p JOIN users u ON u.user_id = p.user_id WHERE u.user_type = 'professional' AND u.is_active = 1 ORDER BY (p.verification_status = 'verified') DESC, p.full_name ASC");
 if ($prof_stmt) {
     $prof_stmt->execute();
     $res = $prof_stmt->get_result();
@@ -137,8 +107,12 @@ if ($prof_stmt) {
             'id' => (int)($row['id'] ?? 0),
             'name' => (string)($row['name'] ?? ''),
             'specialization' => (string)($row['specialization'] ?? ''),
+            'bio' => (string)($row['bio'] ?? ''),
+            'works_with_kids' => ((int)($row['works_with_kids'] ?? 0) === 1),
             'rating' => 0,
             'fee' => (float)($row['fee'] ?? 0),
+            'years_of_experience' => (int)($row['years_of_experience'] ?? 0),
+            'languages' => (string)($row['languages'] ?? ''),
             'verified' => (($row['verification_status'] ?? '') === 'verified'),
             'is_accepting_patients' => ((int)($row['is_accepting_patients'] ?? 0) === 1)
         ];
@@ -148,6 +122,25 @@ if ($prof_stmt) {
 
 // Keep full list for client-side suggestions/live filtering
 $all_professionals = $professionals;
+
+// Kids-friendly professionals (real accounts)
+$kids_professionals = [];
+if (!$is_professional_user) {
+    $kp = $conn->prepare("SELECT p.user_id AS id, p.full_name AS name, p.specialization, p.bio, p.consultation_fee AS fee, p.verification_status, p.is_accepting_patients
+        FROM professionals p
+        JOIN users u ON u.user_id = p.user_id
+        WHERE u.user_type = 'professional' AND u.is_active = 1 AND p.works_with_kids = 1
+        ORDER BY (p.verification_status = 'verified') DESC, p.full_name ASC
+        LIMIT 12");
+    if ($kp) {
+        $kp->execute();
+        $res = $kp->get_result();
+        while ($row = $res->fetch_assoc()) {
+            $kids_professionals[] = $row;
+        }
+        $kp->close();
+    }
+}
 
 // Filter/search handling (ported from DBMS)
 $q = trim($_GET['q'] ?? '');
@@ -182,7 +175,11 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
     $my_session_requests = [];
     $my_upcoming_sessions = [];
     if ($is_professional_user) {
-        $req_stmt = $conn->prepare("SELECT session_id, client_alias, primary_concern, risk_level, preferred_session_type, preferred_duration_minutes, is_emergency, scheduled_at, status, private_notes, risk_assessment, follow_up_required, created_at FROM professional_sessions WHERE professional_user_id = ? AND status IN ('requested','accepted') ORDER BY (status='requested') DESC, COALESCE(scheduled_at, created_at) ASC LIMIT 20");
+        $req_stmt = $conn->prepare("SELECT session_id, client_user_id, client_alias, child_id, is_kids_session, primary_concern, risk_level, preferred_session_type, preferred_duration_minutes, preferred_days, preferred_time_of_day, contact_preference, is_emergency, scheduled_at, status, intake_problem, intake_goals, intake_symptoms, intake_context, client_notes, private_notes, risk_assessment, follow_up_required, created_at
+            FROM professional_sessions
+            WHERE professional_user_id = ? AND status IN ('requested','accepted')
+            ORDER BY (status='requested') DESC, COALESCE(scheduled_at, created_at) ASC
+            LIMIT 20");
         if ($req_stmt) {
             $req_stmt->bind_param('i', $user_id);
             $req_stmt->execute();
@@ -195,6 +192,35 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
                 }
             }
             $req_stmt->close();
+        }
+    }
+
+    // Professional profile snapshot (for the workspace hub)
+    $my_prof = null;
+    $my_availability_event_count = 0;
+    $my_has_availability = false;
+    if ($is_professional_user) {
+        $pstmt = $conn->prepare("SELECT specialization, verification_status, is_accepting_patients, consultation_fee, works_with_kids, availability_schedule FROM professionals WHERE user_id = ? LIMIT 1");
+        if ($pstmt) {
+            $pstmt->bind_param('i', $user_id);
+            $pstmt->execute();
+            $my_prof = $pstmt->get_result()->fetch_assoc();
+            $pstmt->close();
+
+            $raw = trim((string)($my_prof['availability_schedule'] ?? ''));
+            if ($raw !== '') {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded) && json_last_error() === JSON_ERROR_NONE) {
+                    $events = [];
+                    if (isset($decoded['events']) && is_array($decoded['events'])) {
+                        $events = $decoded['events'];
+                    } elseif (function_exists('array_is_list') && array_is_list($decoded)) {
+                        $events = $decoded;
+                    }
+                    $my_availability_event_count = is_array($events) ? count($events) : 0;
+                    $my_has_availability = $my_availability_event_count > 0;
+                }
+            }
         }
     }
 
@@ -245,9 +271,15 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
 
         .professionals-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 2rem;
             margin-bottom: 2rem;
+        }
+
+        @media (max-width: 900px) {
+            .professionals-grid {
+                grid-template-columns: 1fr;
+            }
         }
 
         .professional-card {
@@ -349,8 +381,56 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
             transition: all var(--transition-fast);
         }
 
+        .book-btn.btn-outline {
+            background: rgba(255,255,255,0.75);
+            color: rgba(43,22,54,0.92);
+            border: 2px solid rgba(43,22,54,0.16);
+        }
+
+        .book-btn.btn-outline:hover {
+            background: rgba(255,255,255,0.92);
+        }
+
+        .pro-meta {
+            margin-top: 12px;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .pro-meta .row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .pro-actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 14px;
+        }
+
         .book-btn:hover {
             background: var(--primary-dark);
+        }
+
+        .kids-tag {
+            display: inline-block;
+            background: rgba(59,130,246,0.12);
+            color: rgba(19,43,79,0.95);
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+
+        .kids-meta {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            line-height: 1.6;
         }
 
         /* Search suggestions (ported from DBMS) */
@@ -387,6 +467,35 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
             width: 100%;
             box-sizing: border-box;
         }
+
+        /* Professional hub */
+        .hub-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 14px; }
+        .hub-tile { border: 1px solid var(--border-soft, #D8E2DD); border-radius: 14px; padding: 14px; background: rgba(255,255,255,.55); }
+        .hub-tile h4 { margin: 0 0 6px; font-size: 1.05rem; color: var(--text-primary); }
+        .hub-tile .muted { color: var(--text-secondary); font-size: 0.95rem; }
+        .hub-row { display:flex; align-items:center; justify-content:space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+        .pill { display:inline-flex; align-items:center; gap: 8px; padding: 6px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; border: 1px solid rgba(12,27,51,.12); background: rgba(12,27,51,.06); color: rgba(12,27,51,.92); }
+        .pill.ok { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.25); color: rgba(21,128,61,.92); }
+        .pill.warn { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.28); color: rgba(146,64,14,.92); }
+
+        /* Kids-style tags + modal */
+        .tag { display:inline-flex; align-items:center; gap: 8px; padding: 6px 10px; border-radius: 999px; font-weight: 800; font-size: 12px; border: 1px solid rgba(12,27,51,.12); background: rgba(12,27,51,.06); color: rgba(12,27,51,.92); }
+        .tag.ok { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.25); color: rgba(21,128,61,.92); }
+        .tag.warn { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.28); color: rgba(146,64,14,.92); }
+        .pro-tags { display:flex; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
+        .pro-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display:none; align-items:center; justify-content:center; padding: 18px; z-index: 9999; }
+        .pro-modal-shell { width: min(820px, 100%); max-height: 86vh; overflow:auto; background: var(--bg-card, #F8F9F7); border: 1px solid var(--border-soft, #D8E2DD); border-radius: 16px; box-shadow: 0 24px 70px rgba(0,0,0,0.35); }
+        .pro-modal { padding: 16px; }
+        .pro-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap: 12px; }
+        .pro-modal-name { font-size: 1.25rem; font-weight: 900; color: var(--text-primary); }
+        .pro-modal-spec { color: var(--text-secondary); margin-top: 2px; }
+        .pro-modal-close { border: 1px solid var(--border-soft, #D8E2DD); background: rgba(255,255,255,.7); border-radius: 10px; padding: 6px 10px; font-weight: 900; cursor:pointer; }
+        .pro-modal-badges { display:flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+        .pro-modal-bio { margin-top: 12px; color: var(--text-secondary); line-height: 1.65; }
+        .pro-modal-grid { margin-top: 14px; display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+        .kv { border: 1px solid var(--border-soft, #D8E2DD); border-radius: 12px; padding: 10px 12px; background: rgba(255,255,255,.55); }
+        .kv .k { font-size: 12px; font-weight: 800; color: var(--text-secondary); }
+        .kv .v { margin-top: 3px; font-weight: 800; color: var(--text-primary); }
     </style>
 </head>
 <body>
@@ -461,6 +570,63 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
                 <div class="professional-header">
                     <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" class="professional-avatar"><path d="M12 2l7 4v6c0 5-3 9-7 10-4-1-7-5-7-10V6l7-4z"/></svg>
                     <div class="professional-info">
+                        <h3>Professional Hub</h3>
+                        <p class="professional-spec">Quick actions and your current status.</p>
+                        <div class="rating"><span class="rating-star">★</span><span><?php echo (int)count($my_session_requests); ?> pending • <?php echo (int)count($my_upcoming_sessions); ?> upcoming</span></div>
+                    </div>
+                </div>
+
+                <div class="hub-grid">
+                    <div class="hub-tile">
+                        <h4>Availability</h4>
+                        <div class="muted">Set your calendar availability and consultation fee.</div>
+                        <div class="hub-row">
+                            <?php if ($my_has_availability): ?>
+                                <span class="pill ok">Configured (<?php echo (int)$my_availability_event_count; ?> slots)</span>
+                            <?php else: ?>
+                                <span class="pill warn">Not set yet</span>
+                            <?php endif; ?>
+                            <a class="btn btn-secondary btn-small" style="text-decoration:none;" href="availability.php">Open Availability</a>
+                        </div>
+                    </div>
+
+                    <div class="hub-tile">
+                        <h4>Accepting Community Members</h4>
+                        <div class="muted">Control whether clients can send new requests.</div>
+                        <div class="hub-row">
+                            <?php $accepting = !empty($my_prof) && (int)($my_prof['is_accepting_patients'] ?? 0) === 1; ?>
+                            <span class="pill <?php echo $accepting ? 'ok' : 'warn'; ?>"><?php echo $accepting ? 'ON' : 'OFF'; ?></span>
+                            <a class="btn btn-secondary btn-small" style="text-decoration:none;" href="availability.php">Manage</a>
+                        </div>
+                    </div>
+
+                    <div class="hub-tile">
+                        <h4>Your Profile</h4>
+                        <div class="muted">
+                            <?php echo htmlspecialchars((string)($my_prof['specialization'] ?? 'Specialization not set')); ?>
+                        </div>
+                        <div class="hub-row">
+                            <?php $is_verified = !empty($my_prof) && (($my_prof['verification_status'] ?? '') === 'verified'); ?>
+                            <span class="pill <?php echo $is_verified ? 'ok' : 'warn'; ?>"><?php echo $is_verified ? 'Verified' : 'Unverified'; ?></span>
+                            <a class="btn btn-secondary btn-small" style="text-decoration:none;" href="profile_settings.php">Profile Settings</a>
+                        </div>
+                    </div>
+
+                    <div class="hub-tile">
+                        <h4>Session Workspace</h4>
+                        <div class="muted">Review requests, schedule sessions, and write notes.</div>
+                        <div class="hub-row">
+                            <span class="pill"><?php echo (int)(count($my_session_requests) + count($my_upcoming_sessions)); ?> active</span>
+                            <a class="btn btn-primary btn-small" style="text-decoration:none;" href="#session-workspace">Open</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="session-workspace" class="professional-card" data-skip-filter="1" style="grid-column: 1 / -1;">
+                <div class="professional-header">
+                    <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" class="professional-avatar"><path d="M12 2l7 4v6c0 5-3 9-7 10-4-1-7-5-7-10V6l7-4z"/></svg>
+                    <div class="professional-info">
                         <h3>Schedule & Session Requests</h3>
                         <p class="professional-spec">Manage client requests, schedule sessions, and record private notes.</p>
                         <div class="rating"><span class="rating-star">★</span><span><?php echo count($my_session_requests) + count($my_upcoming_sessions); ?></span></div>
@@ -478,10 +644,26 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
                         <?php if (!empty($s['primary_concern'])): ?>
                             • Concern: <?php echo htmlspecialchars($s['primary_concern']); ?>
                         <?php endif; ?>
+                        <?php if (!empty($s['is_kids_session'])): ?>
+                            • Kids session
+                        <?php endif; ?>
                         <?php if (!empty($s['is_emergency'])): ?>
                             • Emergency
                         <?php endif; ?>
+
+                        <?php if (!empty($s['intake_problem'])): ?>
+                            <div style="margin-top: 8px; color: var(--text-secondary); line-height: 1.6;">
+                                <strong style="color: var(--text-primary);">Intake:</strong>
+                                <?php echo htmlspecialchars(mb_strimwidth((string)$s['intake_problem'], 0, 220, '…')); ?>
+                            </div>
+                        <?php endif; ?>
+
                         <div style="margin-top: 10px; display:flex; gap: 10px; flex-wrap: wrap;">
+                            <?php if (!empty($s['is_kids_session'])): ?>
+                                <a class="btn btn-secondary btn-small" style="text-decoration:none;" href="kids_session_client_view.php?session_id=<?php echo (int)($s['session_id'] ?? 0); ?>">View Kid Profile</a>
+                            <?php else: ?>
+                                <a class="btn btn-secondary btn-small" style="text-decoration:none;" href="profile.php?user_id=<?php echo (int)($s['client_user_id'] ?? 0); ?>&session_id=<?php echo (int)($s['session_id'] ?? 0); ?>">View Client Profile</a>
+                            <?php endif; ?>
                             <form method="POST" style="margin:0;">
                                 <input type="hidden" name="session_id" value="<?php echo (int)($s['session_id'] ?? 0); ?>">
                                 <input type="hidden" name="session_action" value="accept">
@@ -503,7 +685,17 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
                         <?php if (!empty($s['scheduled_at'])): ?>
                             • Scheduled: <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($s['scheduled_at']))); ?>
                         <?php endif; ?>
+                        <?php if (!empty($s['is_kids_session'])): ?>
+                            • Kids session
+                        <?php endif; ?>
                         <div style="margin-top: 10px;">
+                            <div style="margin-bottom: 10px; display:flex; gap: 10px; flex-wrap: wrap;">
+                                <?php if (!empty($s['is_kids_session'])): ?>
+                                    <a class="btn btn-secondary btn-small" style="text-decoration:none;" href="kids_session_client_view.php?session_id=<?php echo (int)($s['session_id'] ?? 0); ?>">View Kid Profile</a>
+                                <?php else: ?>
+                                    <a class="btn btn-secondary btn-small" style="text-decoration:none;" href="profile.php?user_id=<?php echo (int)($s['client_user_id'] ?? 0); ?>&session_id=<?php echo (int)($s['session_id'] ?? 0); ?>">View Client Profile</a>
+                                <?php endif; ?>
+                            </div>
                             <form method="POST" style="margin:0; display:grid; gap: 10px;">
                                 <input type="hidden" name="session_id" value="<?php echo (int)($s['session_id'] ?? 0); ?>">
                                 <input type="hidden" name="session_action" value="update_notes">
@@ -548,46 +740,96 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
         <div class="professionals-grid">
             <?php foreach ($all_professionals as $prof): ?>
                 <div class="professional-card" data-name="<?php echo htmlspecialchars($prof['name']); ?>" data-specialization="<?php echo htmlspecialchars($prof['specialization']); ?>">
-                    <div class="professional-header">
-                        <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" class="professional-avatar"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg>
-                        <div class="professional-info">
-                            <h3><?php echo htmlspecialchars($prof['name']); ?></h3>
-                            <p class="professional-spec"><?php echo htmlspecialchars($prof['specialization']); ?></p>
-                            <div class="rating">
-                                <span class="rating-star">★</span>
-                                <span><?php echo $prof['rating']; ?></span>
-                            </div>
-                        </div>
-                    </div>
+                    <div class="professional-info">
+                        <h3 style="font-size: 1.35rem; margin: 0; font-weight: 900;"><?php echo htmlspecialchars($prof['name']); ?></h3>
+                        <div class="professional-spec" style="font-size: 1rem; font-weight: 800; margin-top: 6px;"><?php echo htmlspecialchars($prof['specialization']); ?></div>
 
-                    <?php if ($prof['verified']): ?>
-                        <div class="verified-badge">✓ Verified Professional</div>
-                    <?php endif; ?>
-
-                    <div class="professional-description">
-                        Experienced mental health professional dedicated to providing compassionate, evidence-based care tailored to your unique needs.
-                    </div>
-
-                    <div class="professional-footer">
-                        <div class="fee">৳<?php echo $prof['fee']; ?>/session</div>
-                        <?php if ($is_professional_user): ?>
-                            <button class="book-btn" onclick="alert('Scheduling is managed in your workspace above.')">Workspace</button>
+                        <?php $desc = trim((string)($prof['bio'] ?? '')); ?>
+                        <?php if ($desc !== ''): ?>
+                            <div class="professional-description" style="margin-top: 10px; font-size: 0.95rem;"><?php echo htmlspecialchars(mb_strimwidth($desc, 0, 220, '…')); ?></div>
                         <?php else: ?>
+                            <div class="professional-description" style="margin-top: 10px; font-size: 0.95rem;">Tap “View Profile” to see full details.</div>
+                        <?php endif; ?>
+
+                        <div class="pro-meta">
+                            <?php if (!empty($prof['verified'])): ?>
+                                <div class="row"><span aria-hidden="true">✅</span><span><strong>Verified</strong></span></div>
+                            <?php endif; ?>
+                            <div class="row"><span aria-hidden="true">💳</span><span>Fee: <strong><?php echo number_format((float)$prof['fee'], 2); ?></strong></span></div>
+                            <div class="row"><span aria-hidden="true">🧠</span><span>Experience: <strong><?php echo (int)($prof['years_of_experience'] ?? 0); ?> years</strong></span></div>
+                            <?php $langs = trim((string)($prof['languages'] ?? '')); ?>
+                            <?php if ($langs !== ''): ?>
+                                <div class="row"><span aria-hidden="true">🗣️</span><span>Languages: <strong><?php echo htmlspecialchars($langs); ?></strong></span></div>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="pro-actions">
+                            <a class="book-btn btn-outline js-open-pro-modal" style="text-decoration:none;" href="#" data-professional-id="<?php echo (int)$prof['id']; ?>">View Profile</a>
                             <?php if (!empty($prof['is_accepting_patients'])): ?>
                                 <?php if ($is_emergency_mode): ?>
-                                    <a class="book-btn" href="professionals.php?request_emergency=<?php echo (int)$prof['id']; ?>">Request</a>
+                                    <a class="book-btn" style="text-decoration:none;" href="professionals.php?request_emergency=<?php echo (int)$prof['id']; ?>">Book Session</a>
                                 <?php else: ?>
-                                    <a class="book-btn" href="professionals.php?request_session=<?php echo (int)$prof['id']; ?>">Request</a>
+                                    <a class="book-btn" style="text-decoration:none;" href="professionals.php?request_session=<?php echo (int)$prof['id']; ?>">Book Session</a>
                                 <?php endif; ?>
                             <?php else: ?>
-                                <button class="book-btn" onclick="alert('This professional is not currently accepting new clients.')">Unavailable</button>
+                                <button class="book-btn btn-outline" type="button" onclick="alert('This professional is not currently accepting new clients.')">Not accepting</button>
                             <?php endif; ?>
-                        <?php endif; ?>
+                        </div>
                     </div>
                 </div>
             <?php endforeach; ?>
         </div>
+
+        
+
+        <?php if (!empty($kids_professionals)): ?>
+            <div style="margin-top: 2rem;">
+                <div class="header" style="padding: 1.25rem;">
+                    <h1 style="font-size: 1.4rem; margin:0;">Kids Professionals</h1>
+                    <p style="margin: 8px 0 0; opacity: 0.95;">Verified, kid-friendly professionals (booking happens in Kids Mode).</p>
+                </div>
+
+                <div class="professionals-grid">
+                    <?php foreach ($kids_professionals as $k): ?>
+                        <div class="professional-card" data-skip-filter="1">
+                            <div class="professional-header">
+                                <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" class="professional-avatar"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 3a4 4 0 100 8 4 4 0 000-8z"/></svg>
+                                <div class="professional-info">
+                                    <h3><?php echo htmlspecialchars((string)($k['name'] ?? '')); ?></h3>
+                                    <p class="professional-spec"><?php echo htmlspecialchars((string)($k['specialization'] ?? '')); ?></p>
+                                    <div class="rating"><span class="rating-star">★</span><span><?php echo (($k['verification_status'] ?? '') === 'verified') ? 'Verified' : 'Professional'; ?></span></div>
+                                </div>
+                            </div>
+
+                            <div class="kids-tag">Kids-friendly</div>
+
+                            <?php if (!empty($k['bio'])): ?>
+                                <div class="professional-description"><?php echo htmlspecialchars((string)$k['bio']); ?></div>
+                            <?php else: ?>
+                                <div class="professional-description">Kid-friendly sessions available.</div>
+                            <?php endif; ?>
+
+                            <div class="professional-footer">
+                                <div class="fee">৳<?php echo htmlspecialchars((string)($k['fee'] ?? '0')); ?>/session</div>
+                                <div style="display:flex; gap: 10px; flex-wrap: wrap;">
+                                    <a class="book-btn js-open-pro-modal" style="text-decoration:none;" href="#" data-professional-id="<?php echo (int)($k['id'] ?? 0); ?>">View Profile</a>
+                                    <a class="book-btn" style="text-decoration:none;" href="kids_enter.php">Book for Child</a>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
         <?php endif; ?>
+        <?php endif; ?>
+
+        <div id="pro-modal-overlay" class="pro-modal-overlay" role="dialog" aria-modal="true" aria-label="Professional profile">
+            <div class="pro-modal-shell">
+                <div id="pro-modal-content" class="pro-modal">
+                    Loading…
+                </div>
+            </div>
+        </div>
 
         <!-- Navigation -->
         <div style="display: flex; gap: 1rem; margin-top: 2rem; flex-wrap: wrap;">
@@ -599,6 +841,55 @@ if ($q !== '' || ($spec !== '' && $spec !== 'All Specializations')) {
     </div>
 
     <script>
+        // Professional profile modal (floating)
+        (function () {
+            const overlay = document.getElementById('pro-modal-overlay');
+            const content = document.getElementById('pro-modal-content');
+            if (!overlay || !content) return;
+
+            function closeModal() {
+                overlay.style.display = 'none';
+                content.innerHTML = 'Loading…';
+                document.body.style.overflow = '';
+            }
+
+            function openModalFor(id) {
+                const pid = parseInt(id, 10);
+                if (!pid || pid <= 0) return;
+                overlay.style.display = 'flex';
+                document.body.style.overflow = 'hidden';
+                content.innerHTML = 'Loading…';
+
+                fetch('professional_profile_modal.php?professional_id=' + encodeURIComponent(pid), {
+                    credentials: 'same-origin'
+                }).then(function (r) {
+                    if (!r.ok) throw new Error('Failed');
+                    return r.text();
+                }).then(function (html) {
+                    content.innerHTML = html;
+                    const closeBtn = content.querySelector('[data-close="1"]');
+                    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+                }).catch(function () {
+                    content.innerHTML = '<div class="pro-modal">Could not load profile.</div>';
+                });
+            }
+
+            overlay.addEventListener('click', function (e) {
+                if (e.target === overlay) closeModal();
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && overlay.style.display === 'flex') closeModal();
+            });
+
+            document.addEventListener('click', function (e) {
+                const a = e.target && e.target.closest ? e.target.closest('.js-open-pro-modal') : null;
+                if (!a) return;
+                e.preventDefault();
+                openModalFor(a.getAttribute('data-professional-id'));
+            });
+        })();
+
         // Build suggestion source from server-side data
         const suggestionSource = <?php
             $items = [];

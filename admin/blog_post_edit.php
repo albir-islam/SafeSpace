@@ -99,8 +99,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Blog Post | Admin</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <?php // updated by shuvo starts ?>
+    <link rel="stylesheet" href="../assets/css/admin-ui.css">
+    <?php // updated by shuvo ends ?>
     <style>
-        body { background: var(--light-bg); padding: 24px; }
+        /* updated by shuvo starts */
+        body { margin: 0; }
+        /* updated by shuvo ends */
         .page { max-width: 900px; margin: 0 auto; }
         .card { background: var(--bg-card, #F8F9F7); border-radius: 20px; padding: 24px; box-shadow: var(--shadow-sm); }
         .form-group { margin-bottom: 12px; }
@@ -113,7 +118,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .chip { display:inline-flex; align-items:center; gap: 8px; padding: 6px 10px; border-radius: 999px; background: rgba(123,93,255,0.12); color: #4c3bb8; font-weight: 900; font-size: 0.8rem; }
     </style>
 </head>
-<body>
+<body class="ss-admin-body">
+<?php
+// updated by shuvo starts
+require_once __DIR__ . '/includes/admin_ui.php';
+ss_admin_ui_body_open('Edit Blog Post', [
+    'adminName' => (string)($_SESSION['admin_name'] ?? ''),
+]);
+// updated by shuvo ends
+?>
     <div class="page">
         <div class="card">
             <div style="display:flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items:center;">
@@ -173,5 +186,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </form>
         </div>
     </div>
+<?php
+// updated by shuvo starts
+ss_admin_ui_body_close();
+// updated by shuvo ends
+?>
 </body>
 </html>

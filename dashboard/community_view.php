@@ -1,4 +1,5 @@
 <?php
+// updated by shuvo (start)
 // Updated by Shuvo - START
 require_once '../config/config.php';
 require_login();
@@ -206,10 +207,11 @@ $flash = get_flash_message();
 // Fetch posts
 $posts = [];
 if ($is_member) {
+    // Start of updated code:
     $sql = $views_supported
         ? "SELECT p.post_id, p.title, p.content, p.is_anonymous, p.created_at, p.user_id,
                   p.view_count,
-                  u.username, u.user_type,
+                  u.username, u.full_name, u.user_type,
                   (SELECT COUNT(*) FROM community_comments cc WHERE cc.community_id = p.community_id AND cc.post_id = p.post_id AND cc.status = 'published') AS comment_count
            FROM community_posts p
            JOIN users u ON u.user_id = p.user_id
@@ -218,13 +220,14 @@ if ($is_member) {
            LIMIT 20"
         : "SELECT p.post_id, p.title, p.content, p.is_anonymous, p.created_at, p.user_id,
                   0 AS view_count,
-                  u.username, u.user_type,
+                  u.username, u.full_name, u.user_type,
                   (SELECT COUNT(*) FROM community_comments cc WHERE cc.community_id = p.community_id AND cc.post_id = p.post_id AND cc.status = 'published') AS comment_count
            FROM community_posts p
            JOIN users u ON u.user_id = p.user_id
            WHERE p.community_id = ? AND p.status = 'published'
            ORDER BY p.created_at DESC
            LIMIT 20";
+    // End of updated code.
 
     $stmt = $conn->prepare($sql);
     $stmt->bind_param('i', $community_id);
@@ -456,10 +459,10 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
             display: flex;
             gap: 0.25rem;
             padding: 0.5rem 0.6rem;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: 999px;
-            box-shadow: 0 12px 30px rgba(12, 27, 51, 0.15);
-            border: 1px solid var(--border-soft, #D8E2DD);
+            box-shadow: var(--shadow-md);
+            border: 1px solid var(--border-soft);
             opacity: 0;
             pointer-events: none;
             transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -467,6 +470,12 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
         }
         .feed-reaction:hover .reaction-popup,
         .feed-reaction:focus-within .reaction-popup {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(-2px) scale(1);
+        }
+
+        .feed-reaction.is-open .reaction-popup {
             opacity: 1;
             pointer-events: auto;
             transform: translateY(-2px) scale(1);
@@ -586,6 +595,12 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
             padding: 0;
             color: var(--text-secondary);
         }
+
+        .ss-share-opt:hover,
+        .ss-three-dot-opt:hover,
+        .ss-three-dot-menu a:hover {
+            background: rgba(57, 255, 20, 0.10);
+        }
     </style>
 </head>
 <body>
@@ -621,7 +636,17 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
                     </div>
                 <?php else: ?>
                     <?php
-                        $meName = ss_display_name((string)($_SESSION['username'] ?? ''), $_SESSION['user_type'] ?? null, $user_id, false);
+                        // Start of updated code:
+                        $me_full_name = '';
+                        $me_stmt = $conn->prepare('SELECT full_name FROM users WHERE user_id = ? LIMIT 1');
+                        if ($me_stmt) {
+                            $me_stmt->bind_param('i', $user_id);
+                            $me_stmt->execute();
+                            $me_full_name = (string)($me_stmt->get_result()->fetch_assoc()['full_name'] ?? '');
+                            $me_stmt->close();
+                        }
+                        $meName = ss_display_name($me_full_name, $_SESSION['user_type'] ?? null, $user_id, false);
+                        // End of updated code.
                         $meLetter = strtoupper(substr((string)$meName, 0, 1));
                     ?>
 
@@ -649,7 +674,9 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
                     <?php foreach ($posts as $post): ?>
                     <?php
                         $post_author_is_anon = ((int)$post['is_anonymous'] === 1);
-                        $post_name = ss_display_name((string)$post['username'], $post['user_type'] ?? null, (int)$post['user_id'], $post_author_is_anon);
+                        // Start of updated code:
+                        $post_name = ss_display_name($post['full_name'] ?? null, $post['user_type'] ?? null, (int)$post['user_id'], $post_author_is_anon);
+                        // End of updated code.
 
                         $author_role = ss_get_member_role($conn, $community_id, (int)$post['user_id']);
                         $role_badge = '';
@@ -723,7 +750,29 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
                                 Comment
                             </a>
 
-                            <button type="button" class="post-action post-action-share" data-share-href="<?php echo htmlspecialchars($detailsHref); ?>">↗ Share</button>
+                            <div class="ss-share-wrap" style="position:relative;display:inline-block;">
+                                <button type="button" class="post-action post-action-share-toggle" data-share-href="<?php echo htmlspecialchars($detailsHref); ?>" data-post-title="<?php echo htmlspecialchars($post['title']); ?>">↗ Share</button>
+                                <div class="ss-share-dropdown" style="display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--bg-card);border:1px solid var(--border-soft);border-radius:10px;box-shadow:var(--shadow-md);min-width:160px;z-index:50;padding:6px 0;">
+                                    <button type="button" class="ss-share-opt ss-share-copy" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);" data-share-href="<?php echo htmlspecialchars($detailsHref); ?>">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        Copy link
+                                    </button>
+                                    <button type="button" class="ss-share-opt ss-share-feed" style="display:flex;align-items:center;gap:8px;width:100%;padding:8px 14px;border:none;background:none;cursor:pointer;font-weight:700;font-size:0.85rem;color:var(--text-primary);" data-share-href="<?php echo htmlspecialchars($detailsHref); ?>" data-post-title="<?php echo htmlspecialchars($post['title']); ?>">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                                        Share to forum
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="ss-three-dot-wrap" style="position:relative;display:inline-block;">
+                                <button type="button" class="post-action ss-three-dot-btn" aria-label="More options" style="padding:4px 8px;font-size:1.2rem;line-height:1;letter-spacing:2px;">&#x2026;</button>
+                                <div class="ss-three-dot-menu" style="display:none;position:absolute;bottom:calc(100% + 6px);right:0;background:var(--bg-card);border:1px solid var(--border-soft);border-radius:10px;box-shadow:var(--shadow-md);min-width:150px;z-index:50;padding:6px 0;">
+                                    <a href="<?php echo htmlspecialchars($detailsHref . '&report=1#reportPostBox'); ?>" style="display:flex;align-items:center;gap:8px;padding:8px 14px;text-decoration:none;font-weight:700;font-size:0.85rem;color:var(--text-primary);">
+                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                                        Report
+                                    </a>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 <?php endforeach; ?>
@@ -811,21 +860,31 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
         const trigger = wrapper.querySelector('.reaction-trigger');
         const popup = wrapper.querySelector('.reaction-popup');
 
-        trigger?.addEventListener('click', async (e) => {
+        function setPopupOpen(open) {
+            wrapper.classList.toggle('is-open', open);
+            if (trigger) trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+
+        trigger?.addEventListener('click', (e) => {
             e.preventDefault();
-            try {
-                await sendReaction(wrapper, 'like');
-            } catch (err) {
-                console.error(err);
-            }
+            e.stopPropagation();
+            const isOpen = wrapper.classList.contains('is-open');
+            document.querySelectorAll('.feed-reaction.is-open').forEach(w => {
+                if (w === wrapper) return;
+                w.classList.remove('is-open');
+                w.querySelector('.reaction-trigger')?.setAttribute('aria-expanded', 'false');
+            });
+            setPopupOpen(!isOpen);
         });
 
         popup?.querySelectorAll('.reaction-option').forEach((btn) => {
             btn.addEventListener('click', async (e) => {
                 e.preventDefault();
+                e.stopPropagation();
                 const reactionType = btn.dataset.reaction;
                 try {
                     await sendReaction(wrapper, reactionType);
+                    setPopupOpen(false);
                 } catch (err) {
                     console.error(err);
                 }
@@ -833,21 +892,73 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
         });
     });
 
-    // Share copies link
-    document.querySelectorAll('.post-action-share[data-share-href]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
+    // Share dropdown toggle
+    document.querySelectorAll('.post-action-share-toggle').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const wrap = btn.closest('.ss-share-wrap');
+            const dd = wrap?.querySelector('.ss-share-dropdown');
+            if (!dd) return;
+            // Close all other dropdowns first
+            document.querySelectorAll('.ss-share-dropdown').forEach(d => { if (d !== dd) d.style.display = 'none'; });
+            dd.style.display = dd.style.display === 'none' ? 'block' : 'none';
+        });
+    });
+
+    // Close share dropdowns on outside click
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.ss-share-dropdown').forEach(d => d.style.display = 'none');
+        document.querySelectorAll('.feed-reaction.is-open').forEach(w => {
+            w.classList.remove('is-open');
+            w.querySelector('.reaction-trigger')?.setAttribute('aria-expanded', 'false');
+        });
+    });
+
+    // Share: Copy link
+    document.querySelectorAll('.ss-share-copy').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
             const href = btn.getAttribute('data-share-href');
             if (!href) return;
             const link = new URL(href, window.location.href).toString();
             try {
                 await navigator.clipboard.writeText(link);
-                const oldText = btn.textContent;
-                btn.textContent = 'Link copied!';
-                setTimeout(() => { btn.textContent = oldText; }, 1400);
+                btn.textContent = '✓ Copied!';
+                setTimeout(() => { btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy link'; }, 1400);
             } catch {
                 window.prompt('Copy this link', link);
             }
+            btn.closest('.ss-share-dropdown').style.display = 'none';
         });
+    });
+
+    // Share: Share to forum
+    document.querySelectorAll('.ss-share-feed').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const href = btn.getAttribute('data-share-href');
+            const title = btn.getAttribute('data-post-title') || 'Shared post';
+            const link = new URL(href, window.location.href).toString();
+            // Redirect to forum with pre-filled share content
+            const shareUrl = 'forum.php?share=1&share_title=' + encodeURIComponent('Shared: ' + title) + '&share_link=' + encodeURIComponent(link);
+            window.location.href = shareUrl;
+        });
+    });
+
+    // Three-dot menu toggle
+    document.querySelectorAll('.ss-three-dot-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const wrap = btn.closest('.ss-three-dot-wrap');
+            const menu = wrap?.querySelector('.ss-three-dot-menu');
+            if (!menu) return;
+            document.querySelectorAll('.ss-three-dot-menu').forEach(m => { if (m !== menu) m.style.display = 'none'; });
+            menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+        });
+    });
+
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.ss-three-dot-menu').forEach(m => m.style.display = 'none');
     });
 })();
 // Updated by Shuvo - END
@@ -879,3 +990,7 @@ document.addEventListener('keydown', function(e) {
 </script>
 </body>
 </html>
+
+<?php
+// updated by shuvo (end)
+?>

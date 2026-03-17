@@ -73,26 +73,39 @@ if ($stmt) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Forum Posts | Admin</title>
     <link rel="stylesheet" href="../assets/css/styles.css">
+    <?php // updated by shuvo starts ?>
+    <link rel="stylesheet" href="../assets/css/admin-ui.css">
+    <?php // updated by shuvo ends ?>
     <style>
-        body { background: var(--light-bg); padding: 24px; }
+        /* updated by shuvo starts */
+        body { margin: 0; }
+        /* updated by shuvo ends */
         .page { max-width: 1200px; margin: 0 auto; }
-        .card { background: var(--bg-card, #F8F9F7); border-radius: 20px; padding: 20px; box-shadow: var(--shadow-sm); }
+        .card { background: rgba(16, 27, 21, 0.92); border-radius: 20px; padding: 20px; box-shadow: var(--shadow-sm); border: 1px solid rgba(240, 247, 244, 0.12); }
         .toolbar { display:flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0; }
         .row { display:flex; gap: 12px; flex-wrap: wrap; align-items:center; }
         table { width:100%; border-collapse: collapse; }
-        th, td { padding: 12px; border-bottom: 1px solid var(--border-soft, #D8E2DD); text-align:left; vertical-align: top; }
+        th, td { padding: 12px; border-bottom: 1px solid rgba(240, 247, 244, 0.12); text-align:left; vertical-align: top; }
         th { color: var(--text-secondary); font-size: 0.9rem; }
-        .badge { display:inline-block; padding: 6px 10px; border-radius: 999px; font-weight: 800; font-size: 0.8rem; background: rgba(127, 175, 163, 0.18); color: var(--text-primary); }
-        .badge.deleted { background: rgba(239,68,68,0.12); color: #b91c1c; }
-        .badge.flagged { background: rgba(255,193,7,0.15); color: #8a6d00; }
-        .badge.draft { background: rgba(123,93,255,0.12); color: #4c3bb8; }
+        .badge { display:inline-block; padding: 6px 10px; border-radius: 999px; font-weight: 800; font-size: 0.8rem; background: rgba(57, 255, 20, 0.12); color: rgba(240, 247, 244, 0.96); }
+        .badge.deleted { background: rgba(239,68,68,0.12); color: #ff6b7a; }
+        .badge.flagged { background: rgba(255,193,7,0.15); color: #ffc107; }
+        .badge.draft { background: rgba(123,93,255,0.12); color: #7b5dff; }
         .actions { display:flex; gap: 8px; flex-wrap: wrap; }
-        .btn-link { text-decoration:none; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border-soft, #D8E2DD); background: var(--bg-card, #F8F9F7); font-weight: 800; }
-        .btn-danger { background: var(--bg-card, #F8F9F7); border: 1px solid rgba(239,68,68,0.5); color: #b91c1c; }
-        input[type="text"], select { padding: 10px; border: 2px solid var(--border-soft, #D8E2DD); border-radius: 12px; }
+        .btn-link { text-decoration:none; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(240, 247, 244, 0.12); background: rgba(16, 27, 21, 0.65); font-weight: 800; color: var(--text-primary); }
+        .btn-danger { background: rgba(16, 27, 21, 0.65); border: 1px solid rgba(239,68,68,0.3); color: #ff6b7a; }
+        input[type="text"], select { padding: 10px; border: 2px solid rgba(240, 247, 244, 0.12); border-radius: 12px; background: rgba(16, 27, 21, 0.65); color: var(--text-primary); }
     </style>
 </head>
-<body>
+<body class="ss-admin-body">
+<?php
+// updated by shuvo starts
+require_once __DIR__ . '/includes/admin_ui.php';
+ss_admin_ui_body_open('Forum Posts', [
+    'adminName' => (string)($_SESSION['admin_name'] ?? ''),
+]);
+// updated by shuvo ends
+?>
     <div class="page">
         <div class="card">
             <div style="display:flex; justify-content: space-between; align-items:center; gap: 12px; flex-wrap: wrap;">
@@ -167,5 +180,10 @@ if ($stmt) {
             </div>
         </div>
     </div>
+<?php
+// updated by shuvo starts
+ss_admin_ui_body_close();
+// updated by shuvo ends
+?>
 </body>
 </html>

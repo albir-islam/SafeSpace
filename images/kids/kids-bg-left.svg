@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7DCD0"/>
+      <stop offset="1" stop-color="#B79F86"/>
+    </linearGradient>
+    <filter id="blur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <!-- Soft blob + playful stars (original artwork) -->
+  <path d="M192 86c72-44 158-30 222 10 62 39 104 106 88 176-15 70-84 120-156 158-72 38-147 63-210 34-64-29-116-110-108-191 7-82 92-143 164-187z" fill="url(#g1)" opacity="0.55" filter="url(#blur)"/>
+
+  <g fill="none" stroke="#0C1B33" stroke-width="3" opacity="0.22">
+    <path d="M120 160l10 22 24 3-17 16 4 24-21-11-21 11 4-24-17-16 24-3z"/>
+    <path d="M236 500l8 18 20 3-14 13 3 20-17-9-17 9 3-20-14-13 20-3z"/>
+    <path d="M88 420l6 14 16 2-12 11 3 16-13-7-13 7 3-16-12-11 16-2z"/>
+  </g>
+
+  <g opacity="0.32">
+    <circle cx="444" cy="142" r="18" fill="#7FAFA3"/>
+    <circle cx="92" cy="260" r="12" fill="#C66A7A"/>
+    <circle cx="340" cy="530" r="14" fill="#E7DCD0" stroke="#B79F86" stroke-width="2"/>
+  </g>
+
+  <g opacity="0.18" fill="#0C1B33">
+    <path d="M410 330c22-28 74-28 96 0" stroke="#0C1B33" stroke-width="10" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

@@ -5,12 +5,13 @@
     min-height: 100vh;
     margin: 0;
     padding: 0;
+    overflow-x: hidden;
 }
 
 .sidebar {
     width: 260px;
-    background: var(--bg-surface, #F3F5F2);
-    border-right: 1px solid var(--border-soft, #D8E2DD);
+    background: var(--shell-bg-solid, #08130F);
+    border-right: 1px solid var(--shell-border, rgba(240, 247, 244, 0.12));
     padding: 0;
     position: fixed;
     top: 0;
@@ -24,11 +25,13 @@
     margin-left: 260px;
     padding: 0;
     width: calc(100% - 260px);
+    min-width: 0;
 }
 
 .top-bar {
-    background: var(--bg-surface, #F3F5F2);
-    border-bottom: 1px solid var(--border-soft, #D8E2DD);
+    /* Must match sidebar background and style */
+    background: var(--shell-bg-solid, #08130F);
+    border-bottom: 1px solid var(--shell-border, rgba(240, 247, 244, 0.12));
     padding: 0 32px;
     display: flex;
     justify-content: space-between;
@@ -40,6 +43,39 @@
     margin: 0;
 }
 
+.top-bar,
+.sidebar {
+    /* No blur: keep the shell clean and readable */
+    backdrop-filter: none;
+}
+
+/* Keep top-bar titles readable on shell */
+.top-bar h1,
+.top-bar h2,
+.top-bar h3 {
+    color: var(--shell-text, rgba(240, 247, 244, 0.92)) !important;
+}
+
+/* Shared top-bar action button styling (used by injected Kids button + Notifications) */
+.top-bar .top-bar-btn {
+    text-decoration: none;
+    color: var(--shell-text, rgba(240, 247, 244, 0.92));
+    font-weight: 700;
+    padding: 8px 14px;
+    background: var(--shell-hover, rgba(240, 247, 244, 0.06));
+    border: 1px solid var(--shell-border, rgba(240, 247, 244, 0.12));
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.top-bar .top-bar-btn:hover {
+    transform: translateY(-1px);
+    background: var(--shell-active, rgba(57, 255, 20, 0.12));
+}
+
 .top-bar-right {
     display: flex;
     gap: 16px;
@@ -49,10 +85,10 @@
 .nav-brand {
     padding: 12px 24px;
     margin: 0;
-    border-bottom: 1px solid var(--border-soft, #D8E2DD);
+    border-bottom: 1px solid var(--shell-border, rgba(240, 247, 244, 0.12));
     font-size: 1.3rem;
     font-weight: 700;
-    color: var(--text-primary, #243B3B);
+    color: var(--shell-text, rgba(240, 247, 244, 0.92));
     display: flex;
     align-items: center;
     gap: 12px;
@@ -83,16 +119,17 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    color: var(--text-secondary, #5F7F7A);
+    color: var(--shell-text-muted, rgba(240, 247, 244, 0.72));
 }
 
 .nav-links a.active {
-    background: var(--accent-primary, #7FAFA3);
-    color: #FFFFFF;
+    background: var(--shell-active, rgba(57, 255, 20, 0.12));
+    color: var(--shell-text, rgba(240, 247, 244, 0.92));
+    border: 1px solid var(--shell-border, rgba(240, 247, 244, 0.12));
 }
 
 .nav-links a:not(.active):hover {
-    background: var(--bg-card, #F8F9F7);
+    background: var(--shell-hover, rgba(240, 247, 244, 0.06));
 }
 
 .nav-links svg {
@@ -102,11 +139,110 @@
 }
 
 .nav-links a.active svg {
-    color: #FFFFFF;
+    color: var(--shell-text, rgba(240, 247, 244, 0.92));
 }
 
 .content-area {
-    padding: 2rem;
+    padding: 18px 28px;
+    min-width: 0;
+}
+
+/* Facebook-like layout polish (non-kids only) */
+body:not(.kids-app-bg) {
+    background: var(--bg-page, #07110D);
+}
+
+body:not(.kids-app-bg) .content-area {
+    padding: 18px 28px;
+}
+
+body:not(.kids-app-bg) .content-area .ss-container {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}
+
+/* Prevent long content (tables, cards) from blowing out the layout */
+.content-area * {
+    max-width: 100%;
+}
+
+body:not(.kids-app-bg) .card,
+body:not(.kids-app-bg) .settings-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-soft, rgba(240, 247, 244, 0.14));
+    border-radius: 14px;
+    box-shadow: var(--shadow-md);
+}
+
+body:not(.kids-app-bg) .card-title {
+    color: var(--text-primary);
+}
+
+/* Sidebar widgets (e.g., Mood mini calendar) */
+.sidebar-widget {
+    margin: 14px 12px 0 12px;
+    padding: 12px;
+    border: 1px solid var(--shell-border, rgba(240, 247, 244, 0.12));
+    background: rgba(18, 28, 23, 0.55);
+    border-radius: 14px;
+}
+
+.sidebar-widget .widget-title {
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .2px;
+    margin: 0 0 10px;
+    color: var(--shell-text, rgba(240, 247, 244, 0.92));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.sidebar-widget .widget-title a {
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--shell-text-muted, rgba(240, 247, 244, 0.72));
+    text-decoration: none;
+}
+
+.sidebar-widget .widget-title a:hover {
+    text-decoration: underline;
+}
+
+.mood-mini {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.mood-mini .cell {
+    height: 18px;
+    border-radius: 7px;
+    border: 1px solid rgba(235, 244, 239, 0.14);
+    background: rgba(235, 244, 239, 0.06);
+    position: relative;
+}
+
+.mood-mini .cell .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    opacity: .95;
+}
+
+.mood-mini .cell.is-today {
+    outline: 2px solid rgba(57, 255, 20, 0.38);
+}
+
+.mood-mini .cell.is-empty {
+    border-style: dashed;
+    opacity: .6;
 }
 
 @media (max-width: 768px) {
@@ -123,5 +259,14 @@
     
     .dashboard-wrapper {
         flex-direction: column;
+    }
+
+    .top-bar {
+        padding: 0 14px;
+    }
+
+    .content-area,
+    body:not(.kids-app-bg) .content-area {
+        padding: 14px;
     }
 }

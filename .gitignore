@@ -39,6 +39,24 @@ Thumbs.db
 # Config (if it has sensitive data)
 # config/config.php
 config/config.local.php
+**/config/config.local.php
+
+# Local overrides / secrets
+**/*.local.php
+**/*.local.*
+
+# Python
+__pycache__/
+*.pyc
+
+# Media / large binaries (avoid bloating the repo)
+*.wav
+*.mp3
+*.mp4
+*.m4a
+*.mov
+*.avi
+*.flac
 
 # Testing
 test-results/

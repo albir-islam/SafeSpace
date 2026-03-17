@@ -63,11 +63,11 @@ $page_title = 'Test Results';
         }
 
         .results-card {
-            background: rgba(255, 255, 255, 0.95);
-            border: 1px solid rgba(12, 27, 51, 0.05);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-soft);
             border-radius: 16px;
             padding: 40px;
-            box-shadow: 0 8px 32px rgba(12, 27, 51, 0.08);
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
             text-align: center;
             margin-bottom: 32px;
         }
@@ -80,14 +80,14 @@ $page_title = 'Test Results';
         .test-name {
             font-size: 24px;
             font-weight: 700;
-            color: var(--text);
+            color: var(--text-primary);
             margin: 0 0 16px;
         }
 
         .result-category {
             display: inline-block;
-            background: linear-gradient(135deg, rgba(20, 184, 166, 0.15), rgba(126, 111, 255, 0.15));
-            color: var(--primary);
+            background: rgba(57, 255, 20, 0.12);
+            color: var(--accent-primary);
             padding: 12px 28px;
             border-radius: 24px;
             font-size: 18px;
@@ -98,12 +98,12 @@ $page_title = 'Test Results';
         .result-message {
             font-size: 15px;
             line-height: 1.8;
-            color: var(--text);
+            color: var(--text-primary);
             margin-bottom: 32px;
             padding: 24px;
-            background: rgba(20, 184, 166, 0.05);
+            background: rgba(240, 247, 244, 0.06);
             border-radius: 12px;
-            border-left: 4px solid var(--primary);
+            border-left: 4px solid var(--accent-primary);
         }
 
         .disclaimer {
@@ -119,7 +119,7 @@ $page_title = 'Test Results';
 
         .result-timestamp {
             font-size: 12px;
-            color: var(--muted);
+            color: var(--text-muted);
             margin-bottom: 24px;
         }
 
@@ -144,29 +144,29 @@ $page_title = 'Test Results';
         }
 
         .btn-primary {
-            background: linear-gradient(135deg, var(--primary), #3ad0be);
-            color: white;
-            box-shadow: 0 4px 12px rgba(20, 184, 166, 0.25);
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.92), rgba(57, 255, 20, 0.74));
+            color: #071009;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.26);
         }
 
         .btn-primary:hover {
             transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(20, 184, 166, 0.35);
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.30);
         }
 
         .btn-secondary {
-            background: rgba(12, 27, 51, 0.05);
-            color: var(--text);
-            border: 1px solid rgba(12, 27, 51, 0.1);
+            background: rgba(16, 27, 21, 0.68);
+            color: var(--text-primary);
+            border: 1px solid rgba(240, 247, 244, 0.14);
         }
 
         .btn-secondary:hover {
-            background: rgba(12, 27, 51, 0.08);
+            background: rgba(240, 247, 244, 0.08);
         }
 
         .resources-section {
-            background: rgba(20, 184, 166, 0.05);
-            border: 1px solid rgba(20, 184, 166, 0.1);
+            background: rgba(240, 247, 244, 0.06);
+            border: 1px solid rgba(240, 247, 244, 0.14);
             border-radius: 12px;
             padding: 24px;
             margin-top: 32px;
@@ -175,17 +175,17 @@ $page_title = 'Test Results';
         .resources-section h3 {
             font-size: 16px;
             font-weight: 700;
-            color: var(--text);
+            color: var(--text-primary);
             margin: 0 0 16px;
         }
 
         .resource-item {
             padding: 12px;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card);
             border-radius: 8px;
             margin-bottom: 8px;
             font-size: 14px;
-            color: var(--text);
+            color: var(--text-primary);
             display: flex;
             align-items: center;
             gap: 12px;
@@ -361,7 +361,7 @@ $page_title = 'Test Results';
 
                 <div class="action-buttons">
                     <a href="mental_health_tests.php" class="btn btn-secondary">← Back to Tests</a>
-                    <button type="button" class="btn btn-primary" onclick="window.print()" style="background: rgba(20, 184, 166, 0.1); color: var(--primary); border: 1px solid rgba(20, 184, 166, 0.3);"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 6px; vertical-align: middle;"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Print Result</button>
+                    <button type="button" class="btn btn-primary" onclick="window.print()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" style="display: inline-block; margin-right: 6px; vertical-align: middle;"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Print Result</button>
                 </div>
             </div>
         </div><!-- End results-container -->

@@ -87,12 +87,11 @@ function ss_is_community_volunteer(mysqli $conn, int $community_id, int $user_id
     return ss_get_member_role($conn, $community_id, $user_id) === 'volunteer';
 }
 
-function ss_display_name(string $username, ?string $user_type, int $user_id, bool $is_anonymous): string {
-    if ($is_anonymous) {
-        return get_anonymous_display_name($user_id);
-    }
-    return $username !== '' ? $username : 'User';
+// Start of updated code:
+function ss_display_name(?string $full_name, ?string $user_type, int $user_id, bool $is_anonymous): string {
+    return ss_signup_display_name($full_name, $user_id, $is_anonymous);
 }
+// End of updated code.
 
 function ss_allowed_reactions(): array {
     return ['like', 'celebrate', 'support', 'love', 'insightful', 'curious'];

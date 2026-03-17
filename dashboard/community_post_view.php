@@ -1,4 +1,5 @@
 <?php
+// updated by shuvo (start)
 // Community Post Details - blog/forum style UI
 // Updated by Shuvo - START
 require_once '../config/config.php';
@@ -10,6 +11,8 @@ $conn = $db->getConnection();
 
 require_once __DIR__ . '/community/community_lib.php';
 ss_require_community_tables($conn);
+
+$flash = get_flash_message();
 
 $user_id = (int)get_user_id();
 $community_id = (int)($_GET['community_id'] ?? 0);
@@ -73,21 +76,23 @@ function ss_get_user_reaction(mysqli $conn, int $community_id, int $user_id, str
 }
 
 // Load post
+// Start of updated code:
 $post_sql = $views_supported
     ? "SELECT p.post_id, p.title, p.content, p.is_anonymous, p.created_at, p.user_id,
         p.view_count,
-        u.username, u.user_type
+        u.username, u.full_name, u.user_type
     FROM community_posts p
     JOIN users u ON u.user_id = p.user_id
     WHERE p.community_id = ? AND p.post_id = ? AND p.status = 'published'
     LIMIT 1"
     : "SELECT p.post_id, p.title, p.content, p.is_anonymous, p.created_at, p.user_id,
         0 AS view_count,
-        u.username, u.user_type
+        u.username, u.full_name, u.user_type
     FROM community_posts p
     JOIN users u ON u.user_id = p.user_id
     WHERE p.community_id = ? AND p.post_id = ? AND p.status = 'published'
     LIMIT 1";
+// End of updated code.
 
 $pstmt = $conn->prepare($post_sql);
 $pstmt->bind_param('ii', $community_id, $post_id);
@@ -183,7 +188,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Display names / role
 $post_author_is_anon = ((int)$post['is_anonymous'] === 1);
-$post_name = ss_display_name((string)$post['username'], $post['user_type'] ?? null, (int)$post['user_id'], $post_author_is_anon);
+// Start of updated code:
+$post_name = ss_display_name($post['full_name'] ?? null, $post['user_type'] ?? null, (int)$post['user_id'], $post_author_is_anon);
+// End of updated code.
 
 $author_role = ss_get_member_role($conn, $community_id, (int)$post['user_id']);
 $role_badge = '';
@@ -197,14 +204,16 @@ $post_user_reaction = $is_member ? ss_get_user_reaction($conn, $community_id, $u
 
 // Comments
 $comments = [];
+// Start of updated code:
 $cstmt = $conn->prepare(
     "SELECT c.comment_id, c.content, c.created_at, c.user_id, c.is_anonymous, c.is_highlighted,
-            u.username, u.user_type
+            u.username, u.full_name, u.user_type
      FROM community_comments c
      JOIN users u ON u.user_id = c.user_id
      WHERE c.community_id = ? AND c.post_id = ? AND c.status = 'published'
      ORDER BY c.is_highlighted DESC, c.created_at ASC"
 );
+// End of updated code.
 $cstmt->bind_param('ii', $community_id, $post_id);
 $cstmt->execute();
 $cres = $cstmt->get_result();
@@ -219,14 +228,16 @@ if (count($comments) > 0) {
     $ids = array_values(array_filter($ids, static fn($v) => $v > 0));
     if (count($ids) > 0) {
         $id_list = implode(',', $ids);
+        // Start of updated code:
         $rsql = "
             SELECT r.reply_id, r.comment_id, r.content, r.created_at, r.user_id, r.is_anonymous,
-                   u.username, u.user_type
+                   u.username, u.full_name, u.user_type
             FROM community_comment_replies r
             JOIN users u ON u.user_id = r.user_id
             WHERE r.community_id = " . (int)$community_id . " AND r.status = 'published' AND r.comment_id IN ($id_list)
             ORDER BY r.created_at ASC
         ";
+        // End of updated code.
         $rres = @$conn->query($rsql);
         if ($rres) {
             while ($row = $rres->fetch_assoc()) {
@@ -356,10 +367,10 @@ $comments_count = count($comments);
             display: flex;
             gap: 0.25rem;
             padding: 0.5rem 0.6rem;
-            background: var(--bg-card, #F8F9F7);
+            background: var(--bg-card, #FFFDF5);
             border-radius: 999px;
-            box-shadow: 0 12px 30px rgba(12, 27, 51, 0.15);
-            border: 1px solid var(--border-soft, #D8E2DD);
+            box-shadow: 0 12px 30px rgba(40, 54, 24, 0.12);
+            border: 1px solid var(--border-soft, rgba(96, 108, 56, 0.20));
             opacity: 0;
             pointer-events: none;
             transition: opacity var(--transition-fast), transform var(--transition-fast);
@@ -486,6 +497,9 @@ $comments_count = count($comments);
 
         <div class="content-area">
             <div class="wrap">
+                <?php if ($flash): ?>
+                    <div class="alert <?php echo htmlspecialchars($flash['type']); ?>"><?php echo htmlspecialchars($flash['message']); ?></div>
+                <?php endif; ?>
                 <div class="post-header">
                     <div class="badge-row">
                         <span class="category-chip"><?php echo htmlspecialchars(ucfirst((string)($community['focus_tag'] ?? 'community'))); ?></span>
@@ -557,22 +571,31 @@ $comments_count = count($comments);
                 <div id="reportPostBox" style="display:none; margin-bottom: 1.25rem;" aria-label="Report post">
                     <div class="post-header" style="padding: 1.25rem;">
                         <div style="font-weight: 950; margin-bottom: 8px;">Report this post</div>
-                        <form method="POST" action="community_report_handler.php" style="margin:0;">
+                        <div style="color: var(--text-secondary); margin-bottom: 10px;">
+                            Reporting helps our moderators keep the community safe. Your report is private and the author won’t be notified immediately.
+                        </div>
+                        <form method="POST" action="report_handler.php" style="margin:0;">
+                            <input type="hidden" name="content_type" value="community_post">
+                            <input type="hidden" name="content_id" value="<?php echo (int)$post_id; ?>">
                             <input type="hidden" name="community_id" value="<?php echo (int)$community_id; ?>">
-                            <input type="hidden" name="target_type" value="post">
-                            <input type="hidden" name="target_id" value="<?php echo (int)$post_id; ?>">
+                            <input type="hidden" name="return_url" value="<?php echo htmlspecialchars('community_post_view.php?community_id=' . (int)$community_id . '&post_id=' . (int)$post_id); ?>">
+
                             <div style="display:flex; gap: 10px; flex-wrap: wrap;">
-                                <select class="form-input" name="reason" style="max-width: 260px;">
-                                    <option value="harassment">Harassment</option>
-                                    <option value="self_harm">Self-harm risk</option>
-                                    <option value="hate">Hate</option>
-                                    <option value="spam">Spam</option>
-                                    <option value="misinformation">Misinformation</option>
-                                    <option value="other" selected>Other</option>
+                                <select class="form-input" name="category" required style="max-width: 360px;">
+                                    <option value="" disabled selected>Choose a reason…</option>
+                                    <option value="spam_misleading">Spam or misleading content</option>
+                                    <option value="hate_harassment">Hate speech or harassment</option>
+                                    <option value="misinformation">Misinformation or false advice</option>
+                                    <option value="self_harm">Self-harm encouragement or harmful guidance</option>
+                                    <option value="sexual_inappropriate">Sexual or inappropriate content</option>
+                                    <option value="violent_abusive">Violent or abusive content</option>
+                                    <option value="privacy_violation">Privacy violation (sharing personal info)</option>
+                                    <option value="other">Other (requires explanation)</option>
                                 </select>
                                 <button class="btn btn-secondary" type="submit">Submit Report</button>
                             </div>
-                            <textarea class="form-input" name="details" rows="2" placeholder="Optional details (short)"></textarea>
+                            <textarea class="form-input" name="other_explanation" rows="2" placeholder="If you chose Other, briefly explain (required)" style="margin-top: 10px; display:none;" data-other-explanation></textarea>
+                            <textarea class="form-input" name="additional_context" rows="2" placeholder="Additional context (optional)" style="margin-top: 10px;"></textarea>
                         </form>
                     </div>
                 </div>
@@ -583,7 +606,9 @@ $comments_count = count($comments);
                     <?php if ($comments_count > 0): ?>
                         <?php foreach ($comments as $c): ?>
                             <?php
-                                $c_name = ss_display_name((string)$c['username'], $c['user_type'] ?? null, (int)$c['user_id'], ((int)$c['is_anonymous'] === 1));
+                                // Start of updated code:
+                                $c_name = ss_display_name($c['full_name'] ?? null, $c['user_type'] ?? null, (int)$c['user_id'], ((int)$c['is_anonymous'] === 1));
+                                // End of updated code.
                                 $c_role = ss_get_member_role($conn, $community_id, (int)$c['user_id']);
                                 $c_role_badge = '';
                                 if ($c_role === 'creator') $c_role_badge = 'Creator';
@@ -639,22 +664,30 @@ $comments_count = count($comments);
                                 </div>
 
                                 <div id="report-comment-<?php echo (int)$c['comment_id']; ?>" style="display:none; margin-top: 10px;">
-                                    <form method="POST" action="community_report_handler.php" style="margin-top: 8px;">
+                                    <div style="color: var(--text-secondary); margin-top: 6px;">
+                                        Reporting helps keep this space safe. Reports are private.
+                                    </div>
+                                    <form method="POST" action="report_handler.php" style="margin-top: 8px;">
+                                        <input type="hidden" name="content_type" value="community_comment">
+                                        <input type="hidden" name="content_id" value="<?php echo (int)$c['comment_id']; ?>">
                                         <input type="hidden" name="community_id" value="<?php echo (int)$community_id; ?>">
-                                        <input type="hidden" name="target_type" value="comment">
-                                        <input type="hidden" name="target_id" value="<?php echo (int)$c['comment_id']; ?>">
+                                        <input type="hidden" name="return_url" value="<?php echo htmlspecialchars('community_post_view.php?community_id=' . (int)$community_id . '&post_id=' . (int)$post_id . '#comment-' . (int)$c['comment_id']); ?>">
                                         <div style="display:flex; gap: 10px; flex-wrap: wrap;">
-                                            <select class="form-input" name="reason" style="max-width: 260px;">
-                                                <option value="harassment">Harassment</option>
-                                                <option value="self_harm">Self-harm risk</option>
-                                                <option value="hate">Hate</option>
-                                                <option value="spam">Spam</option>
-                                                <option value="misinformation">Misinformation</option>
-                                                <option value="other" selected>Other</option>
+                                            <select class="form-input" name="category" required style="max-width: 360px;">
+                                                <option value="" disabled selected>Choose a reason…</option>
+                                                <option value="spam_misleading">Spam or misleading content</option>
+                                                <option value="hate_harassment">Hate speech or harassment</option>
+                                                <option value="misinformation">Misinformation or false advice</option>
+                                                <option value="self_harm">Self-harm encouragement or harmful guidance</option>
+                                                <option value="sexual_inappropriate">Sexual or inappropriate content</option>
+                                                <option value="violent_abusive">Violent or abusive content</option>
+                                                <option value="privacy_violation">Privacy violation (sharing personal info)</option>
+                                                <option value="other">Other (requires explanation)</option>
                                             </select>
                                             <button class="btn btn-secondary" type="submit">Submit Report</button>
                                         </div>
-                                        <textarea class="form-input" name="details" rows="2" placeholder="Optional details (short)"></textarea>
+                                        <textarea class="form-input" name="other_explanation" rows="2" placeholder="If you chose Other, briefly explain (required)" style="margin-top: 10px; display:none;" data-other-explanation></textarea>
+                                        <textarea class="form-input" name="additional_context" rows="2" placeholder="Additional context (optional)" style="margin-top: 10px;"></textarea>
                                     </form>
                                 </div>
 
@@ -674,7 +707,9 @@ $comments_count = count($comments);
                                 <?php if (!empty($replies)): ?>
                                     <div class="nested-replies" aria-label="Replies">
                                         <?php foreach ($replies as $r): ?>
-                                            <?php $r_name = ss_display_name((string)$r['username'], $r['user_type'] ?? null, (int)$r['user_id'], ((int)$r['is_anonymous'] === 1)); ?>
+                                            <?php // Start of updated code: ?>
+                                            <?php $r_name = ss_display_name($r['full_name'] ?? null, $r['user_type'] ?? null, (int)$r['user_id'], ((int)$r['is_anonymous'] === 1)); ?>
+                                            <?php // End of updated code. ?>
                                             <div class="comment-meta" style="margin-top: 10px;">
                                                 <span class="comment-author"><?php echo htmlspecialchars($r_name); ?></span>
                                                 <span><?php echo date('M j, Y \a\t g:i A', strtotime((string)$r['created_at'])); ?></span>
@@ -732,6 +767,32 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!reportPostBox) return;
         reportPostBox.style.display = (reportPostBox.style.display === 'none' || reportPostBox.style.display === '') ? 'block' : 'none';
         reportPostBox.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+
+    // Auto-open report UI when linked from feed.
+    try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('report') === '1' && reportPostBox) {
+            reportPostBox.style.display = 'block';
+            reportPostBox.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        }
+    } catch (e) {
+        // ignore
+    }
+
+    // Handle "Other" fields for all report forms on the page.
+    document.querySelectorAll('form[action="report_handler.php"]').forEach((form) => {
+        const sel = form.querySelector('select[name="category"]');
+        const otherBox = form.querySelector('[data-other-explanation]');
+        const sync = () => {
+            if (!sel || !otherBox) return;
+            const isOther = sel.value === 'other';
+            otherBox.style.display = isOther ? 'block' : 'none';
+            otherBox.required = isOther;
+            if (!isOther) otherBox.value = '';
+        };
+        sel?.addEventListener('change', sync);
+        sync();
     });
 
     document.querySelectorAll('[data-scroll-target]').forEach((btn) => {
@@ -831,4 +892,8 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 </body>
 </html>
+
+<?php
+// updated by shuvo (end)
+?>
 // Updated by Shuvo - END

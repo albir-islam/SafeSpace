@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="300" height="400">
+  <!-- Mind representation - abstract and colorful -->
+  
+  <!-- Background -->
+  <rect width="300" height="400" fill="#FFF5E6"/>
+  
+  <!-- Central mind shape (cloud-like) -->
+  <g opacity="0.8">
+    <ellipse cx="150" cy="200" rx="80" ry="90" fill="#FFD4E5"/>
+    <circle cx="120" cy="170" r="40" fill="#FFB6D9"/>
+    <circle cx="180" cy="180" r="45" fill="#FFC2E0"/>
+    <circle cx="140" cy="230" r="35" fill="#FFE0F0"/>
+    <circle cx="170" cy="220" r="38" fill="#FFDAE8"/>
+  </g>
+  
+  <!-- Warm feelings (yellow/orange waves) -->
+  <path d="M 100 180 Q 120 160 140 180 T 180 180 T 220 180" stroke="#FFD700" stroke-width="4" fill="none" opacity="0.7" stroke-linecap="round"/>
+  <path d="M 90 200 Q 110 180 130 200 T 170 200 T 210 200" stroke="#FFA500" stroke-width="3" fill="none" opacity="0.6" stroke-linecap="round"/>
+  
+  <!-- Playful feelings (sparkles) -->
+  <g fill="#FF69B4" opacity="0.8">
+    <circle cx="110" cy="150" r="4"/>
+    <circle cx="190" cy="165" r="5"/>
+    <circle cx="130" cy="250" r="4"/>
+    <circle cx="180" cy="240" r="5"/>
+    <circle cx="160" cy="170" r="3"/>
+  </g>
+  
+  <!-- Happy elements (stars) -->
+  <g fill="#FFD700" opacity="0.9">
+    <path d="M 120 120 L 122 128 L 130 128 L 124 133 L 126 141 L 120 136 L 114 141 L 116 133 L 110 128 L 118 128 Z"/>
+    <path d="M 185 150 L 187 158 L 195 158 L 189 163 L 191 171 L 185 166 L 179 171 L 181 163 L 175 158 L 183 158 Z"/>
+  </g>
+  
+  <!-- Calm elements (gentle curves) -->
+  <path d="M 80 210 Q 100 205 120 210" stroke="#87CEEB" stroke-width="3" fill="none" opacity="0.6" stroke-linecap="round"/>
+  <path d="M 180 210 Q 200 205 220 210" stroke="#87CEEB" stroke-width="3" fill="none" opacity="0.6" stroke-linecap="round"/>
+  
+  <!-- Safe feeling (heart) -->
+  <path d="M 150 280 Q 140 270 130 270 Q 120 270 120 280 Q 120 290 150 310 Q 180 290 180 280 Q 180 270 170 270 Q 160 270 150 280 Z" fill="#FF6B9D" opacity="0.7"/>
+  
+  <!-- Text label (optional) -->
+  <text x="150" y="360" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#5C4033" text-anchor="middle">Puppy's Mind</text>
+  <text x="150" y="380" font-family="Arial, sans-serif" font-size="14" fill="#8B6F47" text-anchor="middle">Warm • Playful • Happy</text>
+</svg>

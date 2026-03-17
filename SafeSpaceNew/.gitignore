@@ -1,0 +1,62 @@
+# PHP
+*.php~
+*.phtml
+.PHP_CS
+.PHP_CS.cache
+
+# Composer
+/vendor/
+composer.lock
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Database - ignore data dumps but keep schema
+database/backup*.sql
+database/dump*.sql
+database/*_backup.sql
+# Keep schema.sql in version control
+
+# Session & Uploads
+uploads/
+sessions/
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Config (if it has sensitive data)
+# config/config.php
+config/config.local.php
+**/config/config.local.php
+
+# Local overrides / secrets
+**/*.local.php
+**/*.local.*
+
+# Python
+__pycache__/
+*.pyc
+
+# Media / large binaries (avoid bloating the repo)
+*.wav
+*.mp3
+*.mp4
+*.m4a
+*.mov
+*.avi
+*.flac
+
+# Testing
+test-results/

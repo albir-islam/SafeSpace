@@ -1,0 +1,158 @@
+/* Kids Section UI helpers (shared across kids_* pages) */
+
+.kids-page {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+/*
+  Kids auth background (login/register)
+  Forest palette with soft organic shapes
+*/
+body.kids-auth-bg,
+body.kids-app-bg {
+    background-color: var(--bg-primary, #FEFAE0);
+    background-image:
+        url("../../images/kids/kids-bg-left.svg"),
+        url("../../images/kids/kids-bg-right.svg"),
+        radial-gradient(900px 520px at 15% 18%, rgba(96, 108, 56, 0.12), rgba(96, 108, 56, 0.0) 60%),
+        radial-gradient(760px 460px at 85% 30%, rgba(40, 54, 24, 0.08), rgba(40, 54, 24, 0.0) 62%),
+        radial-gradient(680px 420px at 72% 85%, rgba(96, 108, 56, 0.10), rgba(96, 108, 56, 0.0) 55%),
+        linear-gradient(180deg, rgba(254, 250, 224, 0.55), rgba(254, 250, 224, 0.0));
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+    background-size: 760px 760px, 760px 760px, auto, auto, auto, auto;
+    background-position: -60px 90px, calc(100% + 60px) 110px, 15% 18%, 85% 30%, 72% 85%, 0 0;
+    background-attachment: fixed;
+    overflow-x: hidden;
+}
+
+body.kids-auth-bg::before,
+body.kids-app-bg::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.22;
+    background-repeat: repeat;
+    background-size: 420px 420px;
+    background-position: 0 0;
+    background-image: url("../../images/kids/kids-pattern.svg");
+}
+
+body.kids-auth-bg::after,
+body.kids-app-bg::after {
+    content: "";
+    position: fixed;
+    inset: -12% -12% -12% -12%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.34;
+    filter: blur(1px);
+    background-image:
+        radial-gradient(260px 190px at 18% 64%, rgba(96, 108, 56, 0.15), rgba(96, 108, 56, 0.0) 65%),
+        radial-gradient(300px 210px at 80% 70%, rgba(40, 54, 24, 0.12), rgba(40, 54, 24, 0.0) 62%),
+        radial-gradient(280px 200px at 80% 18%, rgba(96, 108, 56, 0.12), rgba(96, 108, 56, 0.0) 60%);
+    animation: kids-bg-drift 26s ease-in-out infinite alternate;
+}
+
+@keyframes kids-bg-drift {
+    from { transform: translate3d(-8px, -6px, 0); }
+    to   { transform: translate3d(10px, 8px, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.kids-auth-bg::after { animation: none; }
+}
+
+body.kids-auth-bg .auth-wrap,
+body.kids-auth-bg .auth-card,
+body.kids-app-bg .dashboard-wrapper,
+body.kids-app-bg .main-content,
+body.kids-app-bg .content-area {
+    position: relative;
+    z-index: 1;
+}
+
+.kids-hero {
+    background: linear-gradient(135deg, var(--accent-primary, #606C38), rgba(96, 108, 56, 0.85));
+    color: var(--white, #FEFAE0);
+    padding: 1.8rem 2rem;
+    border-radius: var(--radius-lg);
+    margin-bottom: 1.5rem;
+    box-shadow: var(--shadow-md);
+    border: 1px solid rgba(96, 108, 56, 0.30);
+}
+
+.kids-hero h1,
+.kids-hero h2 {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 800;
+    color: #FEFAE0;
+}
+
+.kids-hero p {
+    margin: 0.75rem 0 0;
+    opacity: 0.95;
+    font-weight: 500;
+    color: #FEFAE0;
+}
+
+.kids-hero .kids-hero-row {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}
+
+.kids-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: rgba(254, 250, 224, 0.85);
+    border: 1px solid rgba(96, 108, 56, 0.25);
+    color: var(--text-primary, #283618);
+    backdrop-filter: blur(4px);
+}
+
+.kids-card {
+    background: var(--bg-card, #FFFDF5);
+    border: 1px solid rgba(96, 108, 56, 0.20);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+}
+
+.kids-section {
+    margin-top: 1.25rem;
+}
+
+.kids-section-title {
+    font-size: 1.05rem;
+    font-weight: 800;
+    margin: 0 0 0.75rem;
+}
+
+/* Keep kids pages consistent with dashboard layout theme */
+.top-bar {
+    backdrop-filter: none !important;
+}
+
+/* Center the main content and let it breathe */
+.content-area {
+    padding: 2rem;
+}
+
+@media (max-width: 768px) {
+    .kids-hero {
+        padding: 1.25rem 1.25rem;
+    }
+
+    .kids-hero h1,
+    .kids-hero h2 {
+        font-size: 1.5rem;
+    }
+}

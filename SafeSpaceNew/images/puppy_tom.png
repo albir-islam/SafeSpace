@@ -1,0 +1,31 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Body -->
+  <ellipse cx="100" cy="120" rx="50" ry="60" fill="#F4A460" stroke="#8B4513" stroke-width="2"/>
+  
+  <!-- Head -->
+  <circle cx="100" cy="70" r="35" fill="#F4A460" stroke="#8B4513" stroke-width="2"/>
+  
+  <!-- Ears -->
+  <ellipse cx="75" cy="50" rx="15" ry="25" fill="#D2691E" stroke="#8B4513" stroke-width="2"/>
+  <ellipse cx="125" cy="50" rx="15" ry="25" fill="#D2691E" stroke="#8B4513" stroke-width="2"/>
+  
+  <!-- Eyes -->
+  <circle cx="90" cy="65" r="5" fill="#000"/>
+  <circle cx="110" cy="65" r="5" fill="#000"/>
+  <circle cx="92" cy="63" r="2" fill="#FFF"/>
+  <circle cx="112" cy="63" r="2" fill="#FFF"/>
+  
+  <!-- Nose -->
+  <ellipse cx="100" cy="75" rx="6" ry="4" fill="#000"/>
+  
+  <!-- Mouth -->
+  <path d="M 100 75 Q 95 80 90 78" stroke="#000" stroke-width="2" fill="none"/>
+  <path d="M 100 75 Q 105 80 110 78" stroke="#000" stroke-width="2" fill="none"/>
+  
+  <!-- Tail -->
+  <path d="M 145 130 Q 160 110 170 120" stroke="#8B4513" stroke-width="3" fill="none" stroke-linecap="round"/>
+  
+  <!-- Paws -->
+  <ellipse cx="80" cy="175" rx="12" ry="8" fill="#8B4513"/>
+  <ellipse cx="120" cy="175" rx="12" ry="8" fill="#8B4513"/>
+</svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <defs>
+    <linearGradient id="g2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0C1B33" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#E7DCD0"/>
+    </linearGradient>
+    <filter id="blur2" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+  </defs>
+
+  <!-- Soft blob + confetti dots (original artwork) -->
+  <path d="M448 108c66 36 122 96 130 168 9 72-30 146-88 206-58 60-134 108-206 86-72-22-112-114-118-202-7-88 19-173 82-223 64-50 134-71 200-35z" fill="url(#g2)" opacity="0.65" filter="url(#blur2)"/>
+
+  <g opacity="0.34">
+    <circle cx="210" cy="140" r="10" fill="#7FAFA3"/>
+    <circle cx="520" cy="172" r="8" fill="#C66A7A"/>
+    <circle cx="420" cy="480" r="12" fill="#B79F86"/>
+    <circle cx="560" cy="420" r="10" fill="#E7DCD0" stroke="#B79F86" stroke-width="2"/>
+    <circle cx="240" cy="520" r="9" fill="#E07A5F"/>
+  </g>
+
+  <g fill="none" stroke="#0C1B33" stroke-width="3" opacity="0.18">
+    <path d="M520 360l10 22 24 3-17 16 4 24-21-11-21 11 4-24-17-16 24-3z"/>
+    <path d="M380 190l8 18 20 3-14 13 3 20-17-9-17 9 3-20-14-13 20-3z"/>
+  </g>
+</svg>

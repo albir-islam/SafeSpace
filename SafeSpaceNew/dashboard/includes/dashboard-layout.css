@@ -1,0 +1,248 @@
+/* Dashboard Layout Styles - Shared across all dashboard pages */
+
+.dashboard-wrapper {
+    display: flex;
+    min-height: 100vh;
+    margin: 0;
+    padding: 0;
+}
+
+.sidebar {
+    width: 260px;
+    background: var(--shell-bg-solid, #283618);
+    border-right: 1px solid var(--shell-border, rgba(96, 108, 56, 0.30));
+    padding: 0;
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    overflow-y: auto;
+}
+
+.main-content {
+    flex: 1;
+    margin-left: 260px;
+    padding: 0;
+    width: calc(100% - 260px);
+}
+
+.top-bar {
+    background: var(--shell-bg, rgba(40, 54, 24, 0.98));
+    border-bottom: 1px solid var(--shell-border, rgba(96, 108, 56, 0.30));
+    padding: 0 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 99;
+    height: 64px;
+    margin: 0;
+}
+
+/* Keep top-bar titles readable on shell */
+.top-bar h1,
+.top-bar h2,
+.top-bar h3 {
+    color: var(--shell-text, #FEFAE0) !important;
+}
+
+/* Shared top-bar action button styling (used by injected Kids button + Notifications) */
+.top-bar .top-bar-btn {
+    text-decoration: none;
+    color: var(--shell-text, #FEFAE0);
+    font-weight: 700;
+    padding: 8px 14px;
+    background: var(--shell-hover, rgba(96, 108, 56, 0.35));
+    border: 1px solid var(--shell-border, rgba(96, 108, 56, 0.30));
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.top-bar .top-bar-btn:hover {
+    transform: translateY(-1px);
+    background: var(--shell-active, rgba(96, 108, 56, 0.50));
+}
+
+.top-bar-right {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+}
+
+.nav-brand {
+    padding: 12px 24px;
+    margin: 0;
+    border-bottom: 1px solid var(--shell-border, rgba(96, 108, 56, 0.30));
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--shell-text, #FEFAE0);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: opacity 0.2s ease;
+    height: 64px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.nav-brand:hover {
+    opacity: 0.8;
+}
+
+.nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 12px 0 12px;
+}
+
+.nav-links a {
+    padding: 12px 16px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--shell-text-muted, rgba(254, 250, 224, 0.78));
+}
+
+.nav-links a.active {
+    background: var(--shell-active, rgba(96, 108, 56, 0.50));
+    color: var(--shell-text, #FEFAE0);
+    border: 1px solid var(--shell-border, rgba(96, 108, 56, 0.30));
+}
+
+.nav-links a:not(.active):hover {
+    background: var(--shell-hover, rgba(96, 108, 56, 0.35));
+}
+
+.nav-links svg {
+    min-width: 20px;
+    min-height: 20px;
+    flex-shrink: 0;
+}
+
+.nav-links a.active svg {
+    color: var(--shell-text, rgba(254, 250, 224, 0.92));
+}
+
+.content-area {
+    padding: 2rem;
+}
+
+/* Facebook-like layout polish (non-kids only) */
+body:not(.kids-app-bg) {
+    background: var(--bg-page, #FEFAE0);
+}
+
+body:not(.kids-app-bg) .content-area {
+    padding: 18px 28px;
+}
+
+body:not(.kids-app-bg) .content-area .ss-container {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+}
+
+body:not(.kids-app-bg) .card,
+body:not(.kids-app-bg) .settings-card {
+    background: rgba(254, 250, 224, 0.92);
+    border: 1px solid var(--border-soft, rgba(40, 54, 24, 0.14));
+    border-radius: 14px;
+    box-shadow: 0 10px 22px rgba(20, 30, 15, 0.08);
+}
+
+body:not(.kids-app-bg) .card-title {
+    color: var(--text-primary);
+}
+
+/* Sidebar widgets (e.g., Mood mini calendar) */
+.sidebar-widget {
+    margin: 14px 12px 0 12px;
+    padding: 12px;
+    border: 1px solid var(--shell-border, rgba(96, 108, 56, 0.30));
+    background: rgba(96, 108, 56, 0.20);
+    border-radius: 14px;
+}
+
+.sidebar-widget .widget-title {
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .2px;
+    margin: 0 0 10px;
+    color: var(--shell-text, #FEFAE0);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.sidebar-widget .widget-title a {
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--shell-text-muted, rgba(254, 250, 224, 0.78));
+    text-decoration: none;
+}
+
+.sidebar-widget .widget-title a:hover {
+    text-decoration: underline;
+}
+
+.mood-mini {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.mood-mini .cell {
+    height: 18px;
+    border-radius: 7px;
+    border: 1px solid rgba(96, 108, 56, 0.25);
+    background: rgba(96, 108, 56, 0.15);
+    position: relative;
+}
+
+.mood-mini .cell .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    opacity: .95;
+}
+
+.mood-mini .cell.is-today {
+    outline: 2px solid rgba(96, 108, 56, 0.55);
+}
+
+.mood-mini .cell.is-empty {
+    border-style: dashed;
+    opacity: .6;
+}
+
+@media (max-width: 768px) {
+    .sidebar {
+        width: 100%;
+        height: auto;
+        position: relative;
+    }
+    
+    .main-content {
+        margin-left: 0;
+        width: 100%;
+    }
+    
+    .dashboard-wrapper {
+        flex-direction: column;
+    }
+}

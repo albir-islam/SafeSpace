@@ -44,8 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($result->num_rows === 1) {
             $admin = $result->fetch_assoc();
             
-            // Verify password (temporarily disabled hash check)
-            if ($password === 'Admin@123' || verify_password($password, $admin['password_hash'])) {
+            // Verify password (optional bypass via env for local dev/testing; disabled by default)
+            $bypass_password = (string) ss_env('SAFESPACE_ADMIN_BYPASS_PASSWORD', '');
+            $allow_bypass = ($bypass_password !== '') && hash_equals($bypass_password, (string) $password);
+
+            if ($allow_bypass || verify_password($password, $admin['password_hash'])) {
                 // Check if account is active
                 if (!$admin['is_active']) {
                     $errors[] = "Your admin account has been deactivated. Please contact the system administrator.";
